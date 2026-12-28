@@ -50,6 +50,7 @@ Review and commit those directories in the target project if workers need them i
 
 - **Planning** needs a bb thread with a checkout and an initialized OpenSpec project or selected store. Install the OpenSpec CLI and the native OpenSpec skills for your provider. Confirm `openspec list --json` resolves the intended root.
 - **Delivery** also needs Git, an agreed base branch, the repository's test tools and access to its PR and CI system. Ensure the native Explore, Propose, Update, Apply, Verify, Sync and Archive skills are available. For child workers, check provider access, capacity and permission to create managed worktrees.
+- **Separate stores** can write outside the application worktree. Confirm which checkout owns each change and how it will be reviewed. If one PR cannot cover the required writes, revise the plan before changing the store.
 - **Model selection** uses Python 3 and the bb CLI on the worker host. The [selector](skills/openspec-deliver-series/scripts/roles.py) reads the live catalog and recommends routine, technical and escalation roles. The current provider is the default. Recommendations use capability descriptions. Pricing is unknown, and you can specify permitted providers and models. For manual discovery see [worker selection](skills/openspec-deliver-series/references/workers.md).
 - **Optional GitHub.com monitoring** needs a running POSIX host, private thread storage, Python 3, authenticated GitHub CLI with `gh event listen --follow`, and permission to notify the owning bb thread. Without monitoring, resume manually at the recorded checkpoint.
 
@@ -69,7 +70,7 @@ Continue in the same thread or attach the reviewed plan to a new one. A path in 
 
 > /openspec-deliver-series Deliver the attached plan in order. Use bb child workers on my current provider. I authorize a fresh worktree, implementation, tests, native spec sync and archive, topic commits, a topic push and one draft PR for the first change. Stop at that draft for my review. Leave all merges to humans.
 
-For a whole series, specify whether workers may update PRs, mark them ready, reply to reviews, resolve addressed threads and monitor for a human merge. Specify the endpoint, for example “Continue automatically after each verified merge and passing base checks, through verification of the final merge.”
+For a whole series, specify whether workers may update PRs, mark them ready, reply to reviews, resolve addressed threads and monitor for a human merge. Specify the endpoint, for example “Continue automatically after each verified merge and passing base checks, through verification of the final merge.” Automatic continuation during pending CI needs an authorized CI listener or delayed check. The PR watcher exits after notifying the coordinator of a merge.
 
 The coordinator uses one writer at a time, independent proposal and implementation review, and fresh checks after a revision. Native OpenSpec confirmations still apply. Some versions require a new request between Propose and Apply. An agent follows these instructions, so keep repository protections and required checks enabled.
 
@@ -90,6 +91,6 @@ bb plugin build .
 python3 -B -m unittest discover -s tests -v
 ```
 
-The offline tests check packaging, model selection, private output handling, watcher ownership, duplicate events and delivery failures. They use simulated GitHub and bb operations. They do not publish PRs or validate live CI.
+The offline tests check packaging, critical workflow instructions, model selection and watcher behavior with simulated GitHub and bb operations. They do not publish PRs or validate live CI. When changing a protected instruction, review the corresponding test and use the [behavioral scenarios](tests/workflow-evals.md) to check agent decisions and side effects separately.
 
 [MIT license](LICENSE)

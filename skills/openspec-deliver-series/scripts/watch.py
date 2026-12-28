@@ -1,6 +1,7 @@
 """One private, one-shot GitHub PR monitor per bb orchestrator on a POSIX host."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,8 @@ import uuid
 EVENTS = ",".join("com.github.pull_request." + kind + ".v1" for kind in
                   ("review.submitted", "state.changed", "head.changed", "merge_conflict"))
 URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/([1-9]\d*)", re.ASCII)
+# gh event listen writes these complete lines to stderr after opening a stream.
+ATTACHED = {b"Listening for events.", b"Listening for events on a new subscription."}
 
 
 def api(endpoint, pages=False):
@@ -37,11 +40,17 @@ def snapshot(url):
     result = dict(url=url, head=data["head"]["sha"], branch=data["head"]["ref"],
                   base=data["base"]["ref"], state=data["state"], merged=data["merged"],
                   draft=data["draft"], auto=data["auto_merge"] is not None,
-                  conflict=data.get("mergeable") is False)
+                  conflict=None if data.get("mergeable") is None else not data["mergeable"])
     for name, endpoint in (("reviews", pr + "/reviews"), ("inline", pr + "/comments"),
                            ("comments", f"{root}/issues/{number}/comments")):
-        result[name] = sorted([[r["id"], r.get("updated_at"), r.get("state")]
-                               for r in api(endpoint + "?per_page=100", pages=True)])
+        rows = []
+        for item in api(endpoint + "?per_page=100", pages=True):
+            row = [item["id"], item.get("updated_at"), item.get("state")]
+            if name == "reviews":
+                # Edited review summaries can lack updated_at. Never persist the text.
+                row.append(hashlib.sha256((item.get("body") or "").encode()).hexdigest())
+            rows.append(row)
+        result[name] = sorted(rows)
     return result
 
 
@@ -55,28 +64,59 @@ def capture(url, head, base, generation=None):
     generation = generation_id(uuid.uuid4().hex if generation is None else generation)
     current = snapshot(url)
     if (current["state"] != "open" or current["merged"] or current["auto"] or
-            current["conflict"] or current["head"] != head or current["base"] != base):
+            current["conflict"] is not False or current["head"] != head or current["base"] != base):
         raise ValueError("Reconcile PR state, conflict, auto-merge, head and base first")
     return dict(thread=os.environ["BB_THREAD_ID"], project=os.environ["BB_PROJECT_ID"],
                 generation=generation, baseline=current)
 
 
-def listen(baseline, mark, interval=900):
-    # Reconcile after starting the listener, on every event and periodically for gaps.
+def reconcile_stream(stream, baseline, mark, interval, attach_timeout):
+    attached = False
+    pending = b""
+    deadline = time.monotonic() + attach_timeout
+    with selectors.DefaultSelector() as selector:
+        selector.register(stream.stderr, selectors.EVENT_READ)
+        selector.register(stream.stdout, selectors.EVENT_READ)
+        while True:
+            remaining = deadline - time.monotonic()
+            if not attached and remaining <= 0:
+                return "attachment timed out (check gh version and connectivity)"
+            ready = selector.select(max(0, remaining))
+            refresh = not ready  # Periodic check even when no events arrive.
+            for key, _ in ready:
+                chunk = os.read(key.fd, 65536)
+                if not chunk:
+                    return "listener disconnected"
+                if key.fileobj is stream.stdout:
+                    refresh = True
+                    continue
+                # A pipe read can split a line or contain several attach cycles.
+                *lines, pending = (pending + chunk).split(b"\n")
+                if len(pending) > 65536:
+                    return "unexpected listener output"
+                for line in lines:
+                    if line.rstrip(b"\r") in ATTACHED:
+                        attached = refresh = True
+                    elif attached and line.startswith((b"Event stream ", b"Subscription expired,",
+                                                       b"Subscription not found,", b"Could not attach ")):
+                        attached = False
+                        mark("reconnecting")
+                        deadline = time.monotonic() + attach_timeout
+            if attached and (refresh or time.monotonic() >= deadline):
+                # Events before attachment (including reconnects) are never replayed.
+                if snapshot(baseline["url"]) != baseline:
+                    return "changed"
+                if stream.poll() is not None:
+                    return "listener exited"
+                mark("watching")
+                deadline = time.monotonic() + interval
+
+
+def listen(baseline, mark, interval=900, attach_timeout=60):
     cmd = ["gh", "event", "listen", "--resource", baseline["url"], "--event", EVENTS, "--follow"]
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as stream:
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as stream:
         try:
-            with selectors.DefaultSelector() as selector:
-                selector.register(stream.stdout, selectors.EVENT_READ)
-                while True:
-                    current = snapshot(baseline["url"])
-                    if current != baseline:
-                        return "changed"
-                    if stream.poll() is not None:
-                        return "listener exited"
-                    mark("watching")
-                    if selector.select(interval) and not os.read(stream.stdout.fileno(), 65536):
-                        return "listener disconnected"
+            return reconcile_stream(stream, baseline, mark, interval, attach_timeout)
         finally:
             if stream.poll() is None:
                 stream.terminate()

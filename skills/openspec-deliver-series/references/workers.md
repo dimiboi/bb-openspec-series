@@ -19,7 +19,13 @@ Read `bb concurrency-limit status --json` and active/queued threads. Global and 
 
 ## Dispatch and settlement
 
-Use bb children only when requested. Check current flags with `bb thread spawn --help`. Supply the resolved IDs and a small prompt file outside the repo. For the first worker use `--new-environment worktree --base-branch "$base"` in place of `--environment "$env_id"` below. Confirm the machine, repo, branch and base SHA. If the first worker must create the environment, instruct it to verify the base before any edits. Read back `environment.id` and `executionOptions` with `bb thread show CHILD --json`.
+Use bb children only when requested. Check current flags with `bb thread spawn --help`. Supply the resolved IDs and a small prompt file outside the repo.
+
+Before provisioning, confirm the host, repository and target branch. Record the verified full commit ID as `base_sha` and check that the host has that commit. Inspect `.bb-env-setup.sh` at that revision and the effective `.worktreeinclude` in the source checkout, including any other folders bb will provision. Check the effective copy sources, hooks and their side effects against the authorized scope. Copying and setup can run before the worker starts, even for a read-only assignment.
+
+For the first worker use `--new-environment worktree --base-branch "$base_sha"` in place of `--environment "$env_id"` below. Verify that the provider honors immutable refs. If it cannot pin the revision or setup effects are unresolved, use an authorized, preverified isolated environment or stop before provisioning. Never fall back to a moving branch.
+
+Require the first worker to compare `git rev-parse HEAD` with the recorded SHA, check setup results and dirty paths, and recheck OpenSpec write targets before edits. On mismatch, stop and reconcile. Read back `environment.id` and `executionOptions` with `bb thread show CHILD --json`. Attach later workers to that environment and verify the current candidate.
 
 ```sh
 bb thread spawn --project "$project" --parent-self --parent-notifications auto \

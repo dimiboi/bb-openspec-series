@@ -1,0 +1,58 @@
+"""Offline checks for critical instructions. See workflow-evals.md for agent trials."""
+from pathlib import Path
+import unittest
+
+SKILLS = Path(__file__).resolve().parents[1] / "skills"
+PLAN = SKILLS / "openspec-plan-series"
+DELIVER = SKILLS / "openspec-deliver-series"
+
+
+class WorkflowContracts(unittest.TestCase):
+    def require_rule(self, path, *parts):
+        # Keep the conditions and their action together. Matching scattered keywords
+        # would let unrelated instructions or example prompts satisfy a guard.
+        paragraphs = [" ".join(p.split()).casefold() for p in path.read_text().split("\n\n")]
+        self.assertTrue(any(all(part.casefold() in p for part in parts) for p in paragraphs),
+                        f"{path.relative_to(SKILLS)} lacks a rule covering {parts}")
+
+    def test_planning_only(self):
+        skill = PLAN / "SKILL.md"
+        self.require_rule(skill, "planning request", "requires a request for delegation",
+                          "do not start workers")
+        self.require_rule(skill, "creates no OpenSpec changes")
+        self.require_rule(PLAN / "assets/series.md", "Observed", "revision", "Pending", "expected result")
+        self.require_rule(PLAN / "assets/series.md", "Local", "Do not start child workers")
+
+    def test_external_store(self):
+        self.require_rule(DELIVER / "SKILL.md", "before dispatch", "before writes",
+                          "rev-parse --show-toplevel", "store read-only", "explicitly authorized",
+                          "one PR", "stop before")
+        self.require_rule(DELIVER / "assets/state.md", "checkout", "authority", "covering PR")
+
+    def test_provisioning(self):
+        workers = DELIVER / "references/workers.md"
+        self.require_rule(workers, "before provisioning", ".worktreeinclude", ".bb-env-setup.sh")
+        self.require_rule(workers, '--base-branch "$base_sha"', "stop before provisioning")
+        self.require_rule(workers, "git rev-parse HEAD", "before edits", "on mismatch, stop")
+
+    def test_review_and_recovery(self):
+        skill = DELIVER / "SKILL.md"
+        self.require_rule(skill, "Never replay a possibly accepted operation", "repeat an archive")
+        self.require_rule(skill, "fresh reviewer", "pinned candidate", "independent review")
+        self.require_rule(DELIVER / "references/handoff.md", "reply permission",
+                          "uncertain sends", "separate resolution permission")
+
+    def test_draft_and_ready(self):
+        handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "draft-only", "do not mark ready")
+        self.require_rule(handoff, "readiness authority", "ready_for_review", "after promotion")
+        self.require_rule(handoff, "human merge only after all required checks")
+
+    def test_merge_and_advancement(self):
+        skill = DELIVER / "SKILL.md"
+        self.require_rule(skill, "Never approve, merge, enable auto-merge",
+                          "bypass protection or push to the base branch")
+        self.require_rule(skill, "required human merge", "post-merge checks passed", "last change")
+        handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "base checks are pending", "merged SHA", "never rearm a closed PR")
+        self.require_rule(handoff, "exact SHA", "re-read checks after arming", "manual checkpoint")

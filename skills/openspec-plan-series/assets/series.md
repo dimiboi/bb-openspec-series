@@ -5,7 +5,7 @@
 - Success endpoint and sequencing rule
 - Repository rules for authorization, review, archive timing, CI, merge and release
 - Known environment constraints and checks still to run
-- Requested orchestrator and worker constraints, provider/data boundaries and budget
+- Execution mode (local, requested delegation or undecided), permitted checkout, worker constraints, provider/data boundaries and budget
 - Open decisions, owner and which step they block
 
 ## C1 • <change-name> • depends on <none or earlier IDs>
@@ -15,7 +15,12 @@ Outcome, affected interfaces/specs, non-goals and safe rollback.
 - [ ] C1.2 <regression or failure case and working control> — <proof>
 - [ ] C1.3 <integration or compatibility criterion> — <where it can run>
 
-Repeat for each PR. Leave the live worktree, head and evidence to the delivery tracker.
+For each proof, use **Observed** with the inspected revision, result and evidence location, or **Pending** with the check, expected result and phase. Leave delivery items unchecked until verified. Repeat for each PR. Record live delivery outcomes in the tracker.
+
+Example checklist entries to replace
+
+> - [ ] C1.1 Add opt-in JSON export — **Pending** during implementation. Parse flagged output as JSON and compare ordinary output to the existing fixture.
+> - [ ] C2.1 Import that format after C1’s verified merge — **Pending** during integration. Round-trip a valid export and reject malformed input without partial writes.
 
 ## Follow-ups outside delivery
 
@@ -23,4 +28,9 @@ Repeat for each PR. Leave the live worktree, head and evidence to the delivery t
 
 ## Suggested request for the owner to send
 
-Deliver <series ID/revision, attached> using openspec-deliver-series. Coordinate bb child workers within <constraints>. Work on one change at a time in fresh managed worktrees. I authorize <specific operations and limits, including whether to publish drafts, update PRs, mark ready, reply, resolve and monitor>. Stop for <decisions>. Leave merges to humans. Resume <automatically on verified merge or on request>. Finish at <endpoint>. Report the PRs, evidence, remaining risks and follow-ups.
+Choose the execution clause that matches the owner's request. Default to local work without dispatch when delegation is unspecified. If independent review is unavailable, report the unmet gate. Include a fresh worktree request only where authorized.
+
+- Local — Work locally in <authorized checkout>. Do not start child workers.
+- Delegated — Coordinate bb child workers within <constraints> using <authorized environment or fresh managed worktree per change>.
+
+Deliver <series ID/revision, attached> using openspec-deliver-series. <Selected execution clause>. Work on one change at a time. I authorize <specific operations and limits, including whether to publish drafts, update PRs, mark ready, reply, resolve and monitor>. Stop for <decisions>. Leave merges to humans. Resume <automatically on verified merge or on request>. Finish at <endpoint>. Report the PRs, evidence, remaining risks and follow-ups.
