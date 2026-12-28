@@ -1,0 +1,19 @@
+{
+  "name": "bb-plugin-openspec-series",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "keywords": ["bb-plugin", "openspec", "agent-skills"],
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "OpenSpec Series",
+    "description": "Plan a sequence of OpenSpec changes and coordinate bb workers to deliver one pull request at a time.",
+    "branding": { "icon": "ListTodo" },
+    "server": "./server.ts",
+    "skills": ["skills"]
+  }
+}

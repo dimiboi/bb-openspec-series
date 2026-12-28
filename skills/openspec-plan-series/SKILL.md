@@ -1,0 +1,19 @@
+---
+name: openspec-plan-series
+description: "Plan or revise a sequence of OpenSpec changes with one pull request per change. Produce a dependency-ordered checklist and a handoff for a bb delivery orchestrator. Use for planning only, including splitting a large objective. For one proposal use openspec-propose."
+license: MIT
+---
+
+# Plan an OpenSpec series
+
+Make the series small enough to review one PR at a time. Leave a plan a fresh thread can execute without the conversation history. A series plan is private coordination material. It grants no permissions and creates no OpenSpec changes.
+
+1. Establish the objective, settled decisions, constraints, non-goals and definition of done from the request and supplied material. Preserve prior corrections unless superseded. Identify whether success ends at a draft, ready PR, or verified merge. Separate post-release observations from required work.
+2. In the target project read applicable instructions, contribution and review policy, canonical specs, open changes, architecture, tests and CI. Check the actual base branch, OpenSpec root and selected store via `openspec list --json` and `openspec context --json`. Keep any selected `--store` throughout. Use `openspec-explore` for read-only discovery when needed. Respect its boundaries, finish discovery before preparing the handoff. Never initialize or change a store here. If context is missing, label assumptions and mandatory preflight checks. For hypothetical requests work from supplied facts.
+3. Slice by observable behavior and dependency. Each change should build, test and merge on its own against the previously verified base. Put prerequisite contracts or a risky proof before consumers. Give each change a stable ID, proposed kebab-case name, predecessor IDs, scope and exclusions, affected specs/interfaces, acceptance checks with evidence and rollback considerations. Reject cycles, hidden cross-PR dependencies and milestones that leave the base broken. Combine inseparable steps. Avoid a separate PR for planning boilerplate. If only one coherent change exists, say so and route proposal work to `openspec-propose`.
+4. Challenge the order. Test one failure and one success control per risky boundary. Ask what could pass CI yet break the contract, where permissions or environment limits matter, and whether a shared cause explains multiple symptoms. If delegated review was requested, give a fresh read-only bb child the draft, constraints and evidence paths. Use the delivery skill's model guidance when available. Resolve substantiated findings and preserve the original scope. Ask only about consequential decisions that remain open.
+5. Use [the handoff template](assets/series.md). Give every required item a stable checkbox and a proof. Keep lifecycle steps distinct from product requirements. Record the provenance and limits of existing instructions without converting recommendations into approvals. Default to strict sequence, human merge and verified base after every PR including the last. Name a different agreed endpoint explicitly.
+
+When the user wants a durable plan and writes are allowed, save it in private thread storage under a unique series directory, preserving older versions. Otherwise return it inline. Provide the path or attachment, revision, open questions and a proposed launch request. A future thread must receive the plan contents or a readable copy. Never assume access to another thread's storage. Keep private plans out of commits, PR descriptions and external stores.
+
+Finish at the plan for a planning request. When delivery is separately authorized, route the agreed revision and current instructions to `openspec-deliver-series`. Starting a new bb thread requires a request for delegation. Do not start workers, schedule monitoring or publish simply because the template discusses them.

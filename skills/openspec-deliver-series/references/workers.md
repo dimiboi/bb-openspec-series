@@ -1,0 +1,42 @@
+# Select and direct bb workers
+
+Keep the current capable orchestrator unless the user requests another. For an authorized new orchestrator, prefer the strongest suitable reasoning model within policy and budget. Transfer the private plan and tracker explicitly, verify the receiving thread and retire the former owner before granting write authority. Never fork a long history by default.
+
+## Live discovery
+
+Run `python3 <skill-dir>/scripts/roles.py --environment "$BB_ENVIRONMENT_ID"` on the intended host. Use the coordination environment for the first worktree and recheck on a host change. The script uses the current provider unless given `--provider ID`. Compare candidates only among allowed providers. Use `--model ID` for an explicit worker choice. No credentials, source or prompts are sent to models by the helper. It only reads bb metadata. Keep its output private. Confirm tool and coding capability before assigning work, especially for models described only as fast.
+
+If Python is absent or advice is unclear, use the commands directly. Read `bb thread show --self --json` for the provider and host, `bb provider list --environment ENV --json`, then `bb provider models PROVIDER --environment ENV --json` for each permitted option. For unknown reasoning choices use `bb provider models PROVIDER --environment ENV --selected-model ID --json` or omit the flag. Only send supported reasoning, tier and options. Check availability again after a model error. Do not silently substitute a pinned model or move project data to another provider.
+
+These are recommendations from descriptions, not price quotes. Check project constraints, provider permissions, current usage, reliable local cost data and observed results before choosing. Prefer the least expensive proven option for each assignment. Keep a small pool.
+
+- Routine: inventory, narrow probes, mechanical publishing and bounded fixes. Prefer efficient workers, moderate effort. Avoid chat-only models for code or tools.
+- Technical: implementation, failure analysis and independent verification. Prefer a coding-capable worker, higher effort where available. On a constrained budget first try a proven routine worker for well-specified subtasks.
+- Escalation: the orchestrator decides architecture and conflicting evidence. Use a stronger worker only for a demonstrated capability gap within budget. A fresh independent reviewer may use the same model as the writer.
+- Sparse catalog: use a confirmed capable default or the sole suitable model for all roles with separate contexts. If capability, price limit or permission is unresolved, report it and obtain the missing choice. Never claim savings from token counts alone.
+
+Read `bb concurrency-limit status --json` and active/queued threads. Global and host limits are ceilings, not free slots. Count the parent, other workloads, CPU/RAM and CI capacity. A zero limit pauses launches. Never raise limits. Parallelize only independent reads or isolated tests. Serialize edits. Don't block the last available slot waiting for a queued child.
+
+## Dispatch and settlement
+
+Use bb children only when requested. Check current flags with `bb thread spawn --help`. Supply the resolved IDs and a small prompt file outside the repo. For the first worker use `--new-environment worktree --base-branch "$base"` in place of `--environment "$env_id"` below. Confirm the machine, repo, branch and base SHA. If the first worker must create the environment, instruct it to verify the base before any edits. Read back `environment.id` and `executionOptions` with `bb thread show CHILD --json`.
+
+```sh
+bb thread spawn --project "$project" --parent-self --parent-notifications auto \
+  --environment "$env_id" --provider "$provider" --model "$model" \
+  --title "$title" --prompt-file "$brief" --json
+```
+
+Add `--reasoning-level` only if selected. For a settled planner or implementer send targeted corrections via `bb thread tell CHILD --mode queue --message-file FILE --json`. A queued assignment is already submitted. After an uncertain response inspect `bb thread list --project PROJECT --parent-thread PARENT --include-hidden --include-archived --json` with pagination, relevant logs, queued messages and environment state before retrying. Wait for one owner to settle, including active tests, terminals and file changes. Confirm evidence with `bb thread output CHILD`, targeted `bb thread log CHILD --message SEQ` and actual artifacts. Never treat a notice as acceptance.
+
+## Brief to adapt
+
+> Assignment <series/change/phase/attempt>. Work only in <env/path/branch> at <base and candidate>. Read <applicable rules, skill, artifact paths and selected facts>. Your role is <read-only challenge / sole writer for paths and tasks / isolated checks / publisher>. Allowed actions <list>. Exclusions <settled decisions, protected paths, no extra workers or publication unless given>. Prove <acceptance IDs and commands, failure case plus control>. Stop at <phase boundary or concrete blocker>. No other changes. Return a short verdict, exact candidate, changed paths, tests and results, evidence locations, limitations, processes still running and next decision. Keep verbose logs in your own storage.
+
+A reviewer should derive conclusions from the artifacts. Supply the requirements and risk areas without priming the verdict. For a real blocker request reproduction, impact and smallest correction. Record optional findings separately. When context grows, hand a new worker the verified state and relevant paths only.
+
+## Optional goal wording
+
+When explicitly requested, set a provider goal for an authorized, finite segment. For example, “Take C2 from approved Apply through a verified ready PR. Finish this segment when the ready head, checks, review evidence and requested monitor have been verified. Leave the merge to the owner. If blocked, record the operation and required decision once and follow the provider’s goal rules.” Keep the whole series in the tracker across segments. If the owner sets a through-merge goal, preserve that endpoint and explain any provider constraint on idle waiting.
+
+When there is no native goal mechanism, give the same objective and stop condition in the orchestrator brief. On wake read the tracker first. Only the original user or authorized coordinator may change scope. Do not copy approval claims from an example.

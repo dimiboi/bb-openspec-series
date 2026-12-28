@@ -1,0 +1,19 @@
+# Local build and test output
+/dist/
+/node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+
+# Local credentials and private delivery records
+.env
+.env.*
+*.pem
+*.key
+*.log
+/pr-*.json
+/series-watch.lock
+/delivery-state.md
+/retrospective.md
+/openspec-series.zip
