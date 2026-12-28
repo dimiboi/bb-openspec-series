@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1] / "skills"
 sys.path.insert(0, str(ROOT / "openspec-deliver-series/scripts"))
@@ -34,12 +34,13 @@ class Package(unittest.TestCase):
         for name in ("openspec-plan-series", "openspec-deliver-series"):
             d = ROOT / name
             front = (d / "SKILL.md").read_text().split("---\n")[1]
-            title, desc, license_field = front.strip().splitlines()
-            self.assertEqual(license_field, "license: MIT")
-            self.assertEqual(title, "name: " + name)
-            self.assertTrue(0 < len(json.loads(desc.split(": ", 1)[1])) <= 1024)
+            # The shipped metadata uses simple one-line values and JSON strings.
+            fields = dict(line.split(": ", 1) for line in front.splitlines() if line.strip())
+            self.assertEqual(fields["license"], "MIT")
+            self.assertEqual(fields["name"], name)
+            self.assertTrue(0 < len(json.loads(fields["description"]).strip()) <= 1024)
             for path in d.rglob("*"):
-                if not path.is_file():
+                if not path.is_file() or "__pycache__" in path.parts:
                     continue
                 text = path.read_text()
                 self.assertNotRegex(text, r"gpt-\d|claude-(opus|sonnet)|thr_\w{10}")
@@ -126,9 +127,26 @@ class Monitor(unittest.TestCase):
         with self.assertRaises(ValueError):
             watch.snapshot("https://untrusted.example/org/repo/pull/3")
 
+    def test_review_summary_edit(self):
+        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk"),
+                  state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
+
+        def read(body):
+            review = dict(id=17, state="COMMENTED", submitted_at="2026-01-01T00:00:00Z", body=body)
+            with patch.object(watch, "api", side_effect=[pr, [review], [], []]):
+                return watch.snapshot(self.url)
+
+        original = read("private summary")
+        edited = read("private revision")
+        self.assertNotIn("private", json.dumps([original, edited]))
+        self.assertEqual(original, read("private summary"))
+        self.assertNotEqual(original, edited)
+        pr["mergeable"] = None
+        self.assertIsNone(read(None)["conflict"])
+
     def test_wrong_identity_or_state(self):
         for change in (dict(head="a"*40), dict(base="other"), dict(auto=True),
-                       dict(merged=True), dict(conflict=True), dict(state="closed")):
+                       dict(merged=True), dict(conflict=True), dict(conflict=None), dict(state="closed")):
             with patch.object(watch, "snapshot", return_value=dict(self.baseline, **change)):
                 with self.assertRaises(ValueError):
                     watch.capture(self.url, self.head, "trunk")
@@ -176,7 +194,10 @@ class Monitor(unittest.TestCase):
         gh.write_text("""#!/usr/bin/env python3
 import json, os, sys, time
 if sys.argv[1] == "event":
+    print("Listening for events.", file=sys.stderr, flush=True)
     time.sleep(2)
+elif "/reviews?" in sys.argv[4]:
+    print(json.dumps([[dict(id=11, state="COMMENTED", body=os.environ["BODY"])]]))
 elif "--paginate" in sys.argv:
     print("[[]]")
 else:
@@ -187,35 +208,87 @@ else:
         bb = folder / "bb"
         bb.write_text("""#!/usr/bin/env python3
 import sys, os, json
-open(os.environ["RECEIPT"],"w").write(json.dumps(sys.argv[1:]))
+open(os.environ["RECEIPT"],"a").write(json.dumps(sys.argv[1:]))
 """)
         gh.chmod(0o700)
         bb.chmod(0o700)
-        receipt = folder / "receipt"
         env = dict(PATH=str(folder) + os.pathsep + str(Path(sys.executable).parent),
                    BB_THREAD_ID="owner", BB_PROJECT_ID="project", URL=self.url,
-                   SHA=self.head, RECEIPT=str(receipt))
+                   SHA=self.head, BODY="private original")
         command = [sys.executable, "-B", watch.__file__]
-        payload = subprocess.check_output(command + ["capture", self.url, self.head, "trunk"], env=env)
-        self.path.write_bytes(payload)
-        env["SHA"] = "c" * 40
-        subprocess.run(command + ["watch", str(self.path), "owner", "project"], env=env, check=True, timeout=6)
-        sent = json.loads(receipt.read_text())
-        self.assertEqual(sent[:5], ["thread", "tell", "owner", "--mode", "queue"])
-        self.assertIn("changed", sent[-1])
-        self.assertIn(self.head, sent[-1])
+        for field, value in (("SHA", "c" * 40), ("BODY", "private revision")):
+            with self.subTest(field=field):
+                path = folder / (field + ".json")
+                receipt = folder / (field + ".receipt")
+                payload = subprocess.check_output(command + ["capture", self.url, self.head, "trunk"], env=env)
+                self.assertNotIn(b"private original", payload)
+                path.write_bytes(payload)
+                updated = dict(env, RECEIPT=str(receipt))
+                updated[field] = value
+                subprocess.run(command + ["watch", str(path), "owner", "project"],
+                               env=updated, check=True, timeout=6)
+                sent = json.loads(receipt.read_text())
+                self.assertEqual(sent[:5], ["thread", "tell", "owner", "--mode", "queue"])
+                self.assertIn("changed", sent[-1])
+                self.assertIn(self.head, sent[-1])
+                status = path.with_suffix(".status.json").read_text()
+                self.assertNotIn("private revision", receipt.read_text() + status)
+
+    def stream(self):
+        stream = Mock()
+        stream.poll.return_value = None
+        for name in ("stdout", "stderr"):
+            reader, writer = os.pipe()
+            pipe = os.fdopen(reader, "rb")
+            self.addCleanup(pipe.close)
+            self.addCleanup(os.close, writer)
+            setattr(stream, name, pipe)
+            setattr(stream, name + "_fd", writer)
+        return stream
+
+    def test_attachment_required(self):
+        stream = self.stream()
+        os.write(stream.stderr_fd, b"retrying\nListening for eve")
+        os.write(stream.stdout_fd, b"Listening for events.\n")
+        mark = Mock()
+        with patch.object(watch, "snapshot") as read:
+            result = watch.reconcile_stream(stream, self.baseline, mark, 1, 0.05)
+            self.assertIn("attachment timed out", result)
+            mark.assert_not_called()
+            read.assert_not_called()
+
+    def test_reconnect_reconciles_before_reporting_ready(self):
+        stream = self.stream()
+        os.write(stream.stderr_fd, b"Listening for events.\n")
+        marks = []
+
+        def mark(state):
+            marks.append(state)
+            if state == "watching":
+                os.write(stream.stderr_fd, b"Event stream closed, reconnecting.\n")
+            else:
+                os.write(stream.stderr_fd, b"Listening for events on a new subscription.\n")
+
+        states = [self.baseline, dict(self.baseline, head="c"*40)]
+        with patch.object(watch, "snapshot", side_effect=states):
+            result = watch.reconcile_stream(stream, self.baseline, mark, 1, 1)
+        self.assertEqual(result, "changed")
+        self.assertEqual(marks, ["watching", "reconnecting"])
 
     def test_event_and_reconciliation(self):
-        popen = subprocess.Popen
-        for send_event in (True, False):
-            def fake_listener(*args, **kwargs):
-                code = ("print('duplicate', flush=True);" if send_event else "") + "import time; time.sleep(3)"
-                return popen([sys.executable, "-c", code], **kwargs)
-            states = [self.baseline, self.baseline, dict(self.baseline, inline=[[8, None, None]])]
-            with patch.object(subprocess, "Popen", fake_listener), patch.object(watch, "snapshot", side_effect=states):
-                marks = []
-                self.assertEqual(watch.listen(self.baseline, marks.append, interval=0.05), "changed")
-                self.assertEqual(marks, ["watching", "watching"])
+        stream = self.stream()
+        os.write(stream.stderr_fd, b"Listening for events.\n")
+        marks = []
+
+        def mark(state):
+            marks.append(state)
+            if len(marks) == 1:
+                os.write(stream.stdout_fd, b"duplicate\n")
+
+        states = [self.baseline, self.baseline, dict(self.baseline, inline=[[8, None, None]])]
+        with patch.object(watch, "snapshot", side_effect=states):
+            self.assertEqual(watch.reconcile_stream(stream, self.baseline, mark, 0.05, 1), "changed")
+        self.assertEqual(marks, ["watching", "watching"])
 
 
 if __name__ == "__main__":
