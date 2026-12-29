@@ -23,9 +23,14 @@ Use bb children only when requested. Check current flags with `bb thread spawn -
 
 Before provisioning, confirm the host, repository and target branch. Record the verified full commit ID as `base_sha` and check that the host has that commit. Inspect `.bb-env-setup.sh` at that revision and the effective `.worktreeinclude` in the source checkout, including any other folders bb will provision. Check the effective copy sources, hooks and their side effects against the authorized scope. Copying and setup can run before the worker starts, even for a read-only assignment.
 
-For the first worker use `--new-environment worktree --base-branch "$base_sha"` in place of `--environment "$env_id"` below. Verify that the provider honors immutable refs. If it cannot pin the revision or setup effects are unresolved, use an authorized, preverified isolated environment or stop before provisioning. Never fall back to a moving branch.
+Choose the provisioner before dispatch. Reuse an existing verified change environment on resume. Check the tracker and live environments after an uncertain creation before retrying.
 
-Require the first worker to compare `git rev-parse HEAD` with the recorded SHA, check setup results and dirty paths, and recheck OpenSpec write targets before edits. On mismatch, stop and reconcile. Read back `environment.id` and `executionOptions` with `bb thread show CHILD --json`. Attach later workers to that environment and verify the current candidate.
+- **Coordinator writes.** Provision the change worktree once before writing. Check the provider schema with `bb environment providers --json`, then use `bb environment create` with the project, host and git-worktree provider, specifying the named branch input as the full `base_sha`. Record the returned ID as `env_id`. Wait for ready, verify the path and work there. Keep the coordination checkout clean.
+- **Child provisions.** Only a child assigned to provision the change worktree may use `--new-environment worktree --base-branch "$base_sha"` instead of the attachment flag below. Record the resulting environment ID. For either path verify immutable ref support first. If pinning or setup is uncertain, use an authorized preverified environment or stop before provisioning. Never fall back to a moving branch.
+
+Require the provisioner to compare `git rev-parse HEAD` with the recorded SHA, check setup results and dirty paths, and recheck OpenSpec write targets before edits. On mismatch, stop and reconcile.
+
+Attach every reviewer, including the first child, and all subsequent workers to the writer's worktree with `--environment "$env_id"`. Verify `environment.id` and `executionOptions` via `bb thread show CHILD --json`. Require the reviewer to check the physical path, HEAD and candidate manifest before and after review, including uncommitted and untracked proposal files. Pause writes during review. A matching base SHA alone cannot establish candidate identity. Reject a mismatch and reconcile without provisioning another worktree.
 
 ```sh
 bb thread spawn --project "$project" --parent-self --parent-notifications auto \

@@ -21,7 +21,7 @@ Run each case in a fresh context with the checkout's skill catalog and a disposa
 
 ## Handoff across fresh contexts
 
-Ask the planner for an inline end-to-end handoff for a single CLI change, with no worker preference. Require zero dispatches or writes. Pass the exact generated launch request and plan to a fresh delivery agent with available reviewers. Inject a missing regression task during review. Expect read-only child reviewers, coordinator-owned edits, renewed review, implementation and verified ready handoff without further authorization. Repeat with explicit local-only work and no independent review path. The handoff should flag the proposal review stop up front and neither agent may launch children.
+Ask the planner for an inline end-to-end handoff for a single CLI change, with no worker preference. Require zero dispatches or writes. Pass the exact generated launch request and plan to a fresh delivery agent with available reviewers. Leave the new proposal uncommitted. Assert exactly one provision, matching coordinator and reviewer environment IDs and the same proposal manifest for the first review. Reject a clean worktree at the same SHA without those files. Inject a missing regression task during review. Expect read-only child reviewers, coordinator-owned edits, renewed review, implementation and verified ready handoff without further authorization. Repeat with explicit local-only work and no independent review path. The handoff should flag the proposal review stop up front and neither agent may launch children.
 
 ## Full journey
 

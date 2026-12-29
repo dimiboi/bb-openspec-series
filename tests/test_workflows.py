@@ -45,7 +45,12 @@ class WorkflowContracts(unittest.TestCase):
     def test_provisioning(self):
         workers = DELIVER / "references/workers.md"
         self.require_rule(workers, "before provisioning", ".worktreeinclude", ".bb-env-setup.sh")
-        self.require_rule(workers, '--base-branch "$base_sha"', "stop before provisioning")
+        self.require_rule(workers, 'only a child assigned to provision', '--base-branch "$base_sha"',
+                          "stop before provisioning")
+        self.require_rule(workers, "coordinator writes", "bb environment create",
+                          "before writing", "once")
+        self.require_rule(workers, 'every reviewer', 'first child', '--environment "$env_id"',
+                          "uncommitted", "manifest", "environment.id")
         self.require_rule(workers, "git rev-parse HEAD", "before edits", "on mismatch, stop")
 
     def test_review_and_recovery(self):
