@@ -116,10 +116,11 @@ class Monitor(unittest.TestCase):
     def run_watch(self):
         watch.watch(self.path, "owner", "project")
 
-    def test_snapshot(self):
-        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk"),
+    @patch.object(watch, "review_state", return_value={})
+    def test_snapshot(self, review):
+        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk", sha="d"*40),
                   state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
-        with patch.object(watch, "api", side_effect=[pr, [], [{"id": 5, "body": "private text"}], []]) as api:
+        with patch.object(watch, "api", side_effect=[pr, [], [], [], [], [{"id": 5, "body": "private text"}], []]) as api:
             snapshot = watch.snapshot(self.url)
             self.assertNotIn("private text", str(snapshot))
             self.assertEqual(snapshot["inline"][0][0], 5)
@@ -127,13 +128,14 @@ class Monitor(unittest.TestCase):
         with self.assertRaises(ValueError):
             watch.snapshot("https://untrusted.example/org/repo/pull/3")
 
-    def test_review_summary_edit(self):
-        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk"),
+    @patch.object(watch, "review_state", return_value={})
+    def test_review_summary_edit(self, review_state):
+        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk", sha="d"*40),
                   state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
 
         def read(body):
             review = dict(id=17, state="COMMENTED", submitted_at="2026-01-01T00:00:00Z", body=body)
-            with patch.object(watch, "api", side_effect=[pr, [review], [], []]):
+            with patch.object(watch, "api", side_effect=[pr, [], [], [], [review], [], []]):
                 return watch.snapshot(self.url)
 
         original = read("private summary")
@@ -196,13 +198,20 @@ import json, os, sys, time
 if sys.argv[1] == "event":
     print("Listening for events.", file=sys.stderr, flush=True)
     time.sleep(2)
+elif sys.argv[4] == "graphql":
+    print(json.dumps([dict(data=dict(repository=dict(pullRequest=dict(
+        reviewDecision=None, reviewThreads=dict(nodes=[])))))]))
+elif "/check-runs?" in sys.argv[4]:
+    print('[{"check_runs":[]}]')
+elif "/actions/runs?" in sys.argv[4]:
+    print('[{"workflow_runs":[]}]')
 elif "/reviews?" in sys.argv[4]:
     print(json.dumps([[dict(id=11, state="COMMENTED", body=os.environ["BODY"])]]))
 elif "--paginate" in sys.argv:
     print("[[]]")
 else:
     print(json.dumps(dict(html_url=os.environ["URL"], head=dict(sha=os.environ["SHA"], ref="feature"),
-                          base=dict(ref="trunk"), state="open", merged=False, draft=False,
+                          base=dict(ref="trunk", sha="d"*40), state="open", merged=False, draft=False,
                           auto_merge=None, mergeable=True)))
 """)
         bb = folder / "bb"

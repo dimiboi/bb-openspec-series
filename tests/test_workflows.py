@@ -23,6 +23,19 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(PLAN / "assets/series.md", "Observed", "revision", "Pending", "expected result")
         self.require_rule(PLAN / "assets/series.md", "Local", "Do not start child workers")
 
+    def test_handoff_has_independent_review_path(self):
+        template = PLAN / "assets/series.md"
+        self.require_rule(template, "no execution mode specified", "default review request")
+        self.require_rule(template, "Default", "bounded read-only bb child reviewers",
+                          "independent plan review", "final review")
+        self.require_rule(template, "Local only", "first unavoidable stop")
+        self.require_rule(DELIVER / "SKILL.md", "reviewers only", "coordinator writes",
+                          "before starting work")
+
+    def test_base_policy_change(self):
+        self.require_rule(DELIVER / "references/handoff.md", "base SHA", "merge eligibility",
+                          "branch policy", "affected CI", "renew independent review")
+
     def test_external_store(self):
         self.require_rule(DELIVER / "SKILL.md", "before dispatch", "before writes",
                           "rev-parse --show-toplevel", "store read-only", "explicitly authorized",
@@ -32,7 +45,12 @@ class WorkflowContracts(unittest.TestCase):
     def test_provisioning(self):
         workers = DELIVER / "references/workers.md"
         self.require_rule(workers, "before provisioning", ".worktreeinclude", ".bb-env-setup.sh")
-        self.require_rule(workers, '--base-branch "$base_sha"', "stop before provisioning")
+        self.require_rule(workers, 'only a child assigned to provision', '--base-branch "$base_sha"',
+                          "stop before provisioning")
+        self.require_rule(workers, "coordinator writes", "bb environment create",
+                          "before writing", "once")
+        self.require_rule(workers, 'every reviewer', 'first child', '--environment "$env_id"',
+                          "uncommitted", "manifest", "environment.id")
         self.require_rule(workers, "git rev-parse HEAD", "before edits", "on mismatch, stop")
 
     def test_review_and_recovery(self):
@@ -56,3 +74,26 @@ class WorkflowContracts(unittest.TestCase):
         handoff = DELIVER / "references/handoff.md"
         self.require_rule(handoff, "base checks are pending", "merged SHA", "never rearm a closed PR")
         self.require_rule(handoff, "exact SHA", "re-read checks after arming", "manual checkpoint")
+
+    def test_one_pr_stays_in_delivery(self):
+        self.require_rule(PLAN / "SKILL.md", "default to one PR", "combining", "concrete benefit",
+                          "tests and documentation")
+        self.require_rule(PLAN / "assets/series.md", "additional PR", "combining", "C1")
+        self.require_rule(DELIVER / "SKILL.md", "single PR", "final verified human merge",
+                          "narrower endpoints", "no authority")
+
+    def test_routine_delivery_and_mandatory_decisions(self):
+        procedure = DELIVER / "references/delivery.md"
+        self.require_rule(procedure, "standalone", "interactive workflow", "honor its gates")
+        self.require_rule(procedure, "in-scope finding", "renewed review", "owner decision")
+        self.require_rule(procedure, "every delta", "strict", "once", "never repeat archive")
+        self.require_rule(DELIVER / "SKILL.md", "internal corrections", "ordinary sync",
+                          "missing authority", "blockers")
+
+    def test_review_loop_and_recovery(self):
+        handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "failed jobs", "after readiness", "before each push")
+        self.require_rule(handoff, "before announcing readiness", "once per ready head")
+        self.require_rule(handoff, "every nonterminal wake", "fresh generation")
+        self.require_rule(handoff, "failed base CI", "duplicate wakes", "completion once")
+        self.require_rule(DELIVER / "SKILL.md", "ready for re-review", "message receipt")

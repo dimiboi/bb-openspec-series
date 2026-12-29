@@ -2,7 +2,9 @@
 
 - Owner thread, project, repo, host, target branch, OpenSpec root/store
 - Per write target, physical path, checkout, HEAD, writer, authority and covering PR
-- Scope and authority sources, explicit limits, current stop condition
+- Commission and scope, grants and restrictions, endpoint, automatic or manual continuation
+- Current change ID, human-readable outcome and position, completed changes and next unstarted ID
+- Current stop condition and recorded owner decisions with their scope
 - Required checklist IDs with evidence links, separate follow-ups
 - Base SHA and checks, environment ID/path, topic, writer, outstanding processes
 - Role → provider/model/effort, child ID, assignment, last outcome, settlement
@@ -11,7 +13,9 @@
 - PR URL, base/head refs and SHAs, CI runs and required results
 - Draft stop or readiness authority, prerequisites, transition proof, outstanding checks by SHA and next wake or manual checkpoint
 - Review thread ID → finding → fix SHA → retest → reply and resolution status
-- Monitor generation, baseline path, terminal or queue ID, last verified state
+- Watch phase (PR checks, human review or base checks), generation, baseline path, terminal ID, fallback queue ID and due time, last verified state and cleanup
+- Notification kind, PR and reviewed SHA or decision ID, delivery receipt or uncertain outcome
+- Last consumed wake, merge proof and next dispatch intent (series revision, change ID, base SHA)
 - Human merge evidence, final head, merged tree proof, base SHA and push checks
 - Current decision, retry count, next permitted action and resume condition
 

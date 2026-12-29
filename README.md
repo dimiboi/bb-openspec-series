@@ -1,13 +1,13 @@
 # OpenSpec Series for bb
 
-Plan a multi-step feature and deliver it **one OpenSpec change and one pull request at a time**. A [bb](https://getbb.app/) thread coordinates the work, delegates focused assignments to child threads and waits for a human to merge each PR. The next change starts from the verified result of the previous one.
+Commission delivery once. The orchestrator prepares one pull request at a time, fixes CI and review findings and lets you know when the current revision is ready. Review on GitHub, follow up in [bb](https://getbb.app/) or simply merge. After verifying the merge and base checks the orchestrator starts the next change automatically.
 
 | Skill | When to use it | What you get |
 | --- | --- | --- |
-| [`/openspec-plan-series`](skills/openspec-plan-series/SKILL.md) | Split a large goal into independently reviewable changes. | A private checklist with dependencies, acceptance tests, exclusions and a handoff for another thread. |
+| [`/openspec-plan-series`](skills/openspec-plan-series/SKILL.md) | Plan one PR or justify a split into independent changes. | A private checklist with dependencies, acceptance tests, exclusions and a handoff for another thread. |
 | [`/openspec-deliver-series`](skills/openspec-deliver-series/SKILL.md) | Execute an agreed plan or resume an interrupted series. | A coordinator that assigns workers, tracks evidence, handles review feedback and verifies each merge. |
 
-For a single proposal, implementation or verification, use the corresponding native [OpenSpec](https://github.com/Fission-AI/OpenSpec) skill.
+A single PR gets the full delivery workflow. For just one operation such as writing a proposal or checking an implementation, use the corresponding native [OpenSpec](https://github.com/Fission-AI/OpenSpec) skill.
 
 ## Install both skills
 
@@ -20,7 +20,7 @@ bb plugin install https://github.com/dimiboi/bb-openspec-series
 bb skill list
 ```
 
-Check for `openspec-plan-series` and `openspec-deliver-series`. Open a fresh thread in the project you want to work on and type `/openspec-`. If discovery differs by project, run `bb skill list --project "$BB_PROJECT_ID" --environment "$BB_ENVIRONMENT_ID"` inside that thread. Project and user skills with the same names take precedence over plugin skills. Check their source before troubleshooting an older version.
+Check for `openspec-plan-series` and `openspec-deliver-series`. Open a fresh thread in the project you want to work on and type `/openspec-`. If discovery differs by project, run `bb skill list --project "$BB_PROJECT_ID" --environment "$BB_ENVIRONMENT_ID"` inside that thread. Project and user skills with the same names take precedence over plugin skills. Check their source before troubleshooting an older version. After an update run `bb skill list --project "$BB_PROJECT_ID" --environment "$BB_ENVIRONMENT_ID" --json` in the target checkout. Compare the selected `filePath` and the adjacent references and scripts with this revision. Update the intended source or remove a stale override deliberately. Verify the actual loaded path in a fresh thread before relying on the new behavior.
 
 The GitHub URL tracks the default branch. Review changes before running `bb plugin update openspec-series`. To pin a reviewed revision, install with `bb plugin install git:https://github.com/dimiboi/bb-openspec-series.git@COMMIT_SHA`, replacing `COMMIT_SHA` with the full commit ID.
 
@@ -49,36 +49,42 @@ Review and commit those directories in the target project if workers need them i
 ## Before you start
 
 - **Planning** needs a bb thread with a checkout and an initialized OpenSpec project or selected store. Install the OpenSpec CLI and the native OpenSpec skills for your provider. Confirm `openspec list --json` resolves the intended root.
-- **Delivery** also needs Git, an agreed base branch, the repository's test tools and access to its PR and CI system. Ensure the native Explore, Propose, Update, Apply, Verify, Sync and Archive skills are available. For child workers, check provider access, capacity and permission to create managed worktrees.
+- **Delivery** also needs Git, an agreed base branch, the repository's test tools and access to its PR and CI system. Use a CLI supporting artifact, apply and archive instructions and the native sync procedure. For child workers, check provider access, capacity and permission to create managed worktrees.
 - **Separate stores** can write outside the application worktree. Confirm which checkout owns each change and how it will be reviewed. If one PR cannot cover the required writes, revise the plan before changing the store.
 - **Model selection** uses Python 3 and the bb CLI on the worker host. The [selector](skills/openspec-deliver-series/scripts/roles.py) reads the live catalog and recommends routine, technical and escalation roles. The current provider is the default. Recommendations use capability descriptions. Pricing is unknown, and you can specify permitted providers and models. For manual discovery see [worker selection](skills/openspec-deliver-series/references/workers.md).
-- **Optional GitHub.com monitoring** needs a running POSIX host, private thread storage, Python 3, authenticated GitHub CLI with `gh event listen --follow`, and permission to notify the owning bb thread. Without monitoring, resume manually at the recorded checkpoint.
+- **Automatic GitHub.com monitoring** uses a POSIX host, private thread storage, Python 3 and authenticated GitHub CLI with check suite events in `gh event listen --help` and read access to checks, statuses, Actions and feedback. The bb CLI must support scheduling and rescheduling messages to the owning thread. See [monitor setup and recovery](skills/openspec-deliver-series/references/handoff.md) for alternatives and limits.
 
 Development checks used bb 0.52.0, OpenSpec 2.3.0, Python 3.12 and GitHub CLI 2.106.1 on Linux. Check feature availability on your own host.
 
 ## Example workflow
 
-### 1. Plan
+### Plan
 
-> /openspec-plan-series Add opt-in JSON export to our CLI, then a consumer that reads the exported format. Preserve the default output. Give each change its own PR. Save a private plan and handoff. Planning only.
+> /openspec-plan-series Add opt-in JSON export to our CLI and support importing that format. Preserve the default output. Save a private plan. Planning only.
 
-Review the [plan](skills/openspec-plan-series/assets/series.md). The first change defines and tests the format. The consumer waits until that contract has landed and passed the base branch checks. Planning grants no authority to implement or publish.
+Start with one PR, including tests and docs. Split only when there is a specific benefit such as independently validating a risky format with consumers before building the importer. The [plan](skills/openspec-plan-series/assets/series.md) should explain what would be lost by combining those changes. Planning grants no authority to implement or publish.
 
-### 2. Deliver
+### Deliver
 
-Continue in the same thread or attach the reviewed plan to a new one. A path in another thread's storage may be inaccessible. Adapt the permissions to the intended scope. This example stops at the first draft.
+Continue in the same thread or attach the reviewed plan to a new one. A path in another thread's storage may be inaccessible.
 
-> /openspec-deliver-series Deliver the attached plan in order. Use bb child workers on my current provider. I authorize a fresh worktree, implementation, tests, native spec sync and archive, topic commits, a topic push and one draft PR for the first change. Stop at that draft for my review. Leave all merges to humans.
+> /openspec-deliver-series Deliver the agreed plan through the final verified human merge. Use bb child workers on my current provider in fresh managed worktrees. Handle topic pushes, PRs, CI and review fixes, replies, monitoring and recovery wakes. Leave review thread resolution and merges to me.
 
-For a whole series, specify whether workers may update PRs, mark them ready, reply to reviews, resolve addressed threads and monitor for a human merge. Specify the endpoint, for example “Continue automatically after each verified merge and passing base checks, through verification of the final merge.” Automatic continuation during pending CI needs an authorized CI listener or delayed check. The PR watcher exits after notifying the coordinator of a merge.
+Full delivery includes preparation, revisions, independent checks, implementation, sync and archive. The [delivery procedure](skills/openspec-deliver-series/references/delivery.md) uses native OpenSpec instructions directly. Corrections within the agreed outcome proceed automatically. Explicit interactive workflows, project approval rules, permission limits and lifecycle decisions still apply. The coordinator asks about consequential choices and genuine blockers.
 
-The coordinator uses one writer at a time, independent proposal and implementation review, and fresh checks after a revision. Native OpenSpec confirmations still apply. Some versions require a new request between Propose and Apply. An agent follows these instructions, so keep repository protections and required checks enabled.
+For a narrower request, specify the limit, for example “Stop at the first draft. No monitoring or review replies.” Agents never approve or merge. Human merges count as approval only under the repository's policy.
 
-### 3. Resume
+### Review and continue
 
-> /openspec-deliver-series Resume from the attached plan and tracker under the original limits. Confirm the current PR head, worker status and archive state before continuing.
+Expect a handoff in the owning thread when the PR is ready, again when fixes are ready for re-review, and a final report after all merges are verified. Device alerts depend on your bb settings. Internal wake messages may be visible in bb. You can ask questions or request changes at any time.
 
-The [tracker](skills/openspec-deliver-series/assets/state.md) records the current writer, branch, candidate, checks, review threads and next action. A [watcher](skills/openspec-deliver-series/references/handoff.md) can notify the coordinator of PR changes. Every notification triggers a fresh check. A notification alone never authorizes advancement. Host loss or a failed notification can require manual recovery.
+The [watcher](skills/openspec-deliver-series/scripts/watch.py) listens for reviews, state changes, conflicts, pushes and completed check suites. Periodic reads catch comments, edits and missed events. The orchestrator checks actual results and re-arms after each wake. After merge it monitors checks on the landed commit separately. No recurring model loop runs while waiting.
+
+With recovery enabled the watcher maintains one scheduled bb message, released on change or due if the watcher disappears. Recovery depends on bb retaining and dispatching that message and the host becoming available. If scheduling or delivery cannot be verified, the orchestrator reports the gap. To recover manually:
+
+> /openspec-deliver-series Resume from the plan and tracker under the original limits. Reconcile current workers, PR, archive and outstanding wakes before continuing.
+
+The [tracker](skills/openspec-deliver-series/assets/state.md) keeps the last verified revision, ownership, notification and next action across interruptions.
 
 Keep plans, trackers, provider output, watcher files and terminal logs in private storage. These can contain internal identifiers, branch names and review metadata. Share only the evidence intended for the PR.
 

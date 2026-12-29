@@ -1,4 +1,4 @@
-"""One private, one-shot GitHub PR monitor per bb orchestrator on a POSIX host."""
+"""One private GitHub PR or post-merge CI watch per bb orchestrator."""
 import argparse
 import fcntl
 import hashlib
@@ -11,44 +11,114 @@ import subprocess
 import sys
 import time
 import uuid
+from urllib.parse import urlencode
 
 EVENTS = ",".join("com.github.pull_request." + kind + ".v1" for kind in
-                  ("review.submitted", "state.changed", "head.changed", "merge_conflict"))
+                  ("review.submitted", "state.changed", "head.changed", "merge_conflict",
+                   "check_suite.status.changed"))
 URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/([1-9]\d*)", re.ASCII)
 # gh event listen writes these complete lines to stderr after opening a stream.
 ATTACHED = {b"Listening for events.", b"Listening for events on a new subscription."}
 
 
-def api(endpoint, pages=False):
+def api(endpoint, pages=False, collection=None):
     flags = ["--paginate", "--slurp"] if pages else []
     reply = subprocess.run(["gh", "api", "--hostname", "github.com", endpoint, *flags],
                            capture_output=True, check=True, timeout=90)
     value = json.loads(reply.stdout)
+    if collection:
+        return [row for page in value for row in page[collection]]
     return [row for page in value for row in page] if pages else value
 
 
-def snapshot(url):
+def identity(url):
     match = URL.fullmatch(url)
     if not match or any(part in (".", "..") for part in match.groups()):
         raise ValueError("Expected a github.com pull request URL")
     owner, repo, number = match.groups()
-    root = f"repos/{owner}/{repo}"
+    return f"repos/{owner}/{repo}", number
+
+
+def ci_snapshot(root, sha, push_branch=None):
+    """Keep identities and outcomes only. Repository policy decides which are required."""
+    if not re.fullmatch("[a-f0-9]{40}", sha):
+        raise ValueError("Expected a full commit SHA")
+    commit = f"{root}/commits/{sha}"
+    checks = api(commit + "/check-runs?per_page=100", pages=True, collection="check_runs")
+    query = dict(head_sha=sha, per_page=100)
+    if push_branch is not None:
+        query.update(event="push", branch=push_branch)
+    runs = api(root + "/actions/runs?" + urlencode(query), pages=True, collection="workflow_runs")
+    pending_suites = {run["check_suite_id"] for run in runs
+                      if run.get("check_suite_id") and run["status"] != "completed"}
+    results = []
+    for kind, rows in (("check", checks), ("run", runs)):
+        for row in rows:
+            if row["head_sha"] != sha:
+                raise ValueError("Unexpected CI revision")
+            outcome = row["conclusion"] if row["status"] == "completed" else "pending"
+            # Only a matching pending workflow can supply the later completion wake.
+            covered = kind == "check" and (row.get("check_suite") or {}).get("id") in pending_suites
+            results.append(["job" if covered else kind, row["id"],
+                            row.get("run_attempt", 1), outcome or "pending"])
+    # Commit statuses arrive newest first. Ignore superseded results for the same context.
+    seen = set()
+    for row in api(commit + "/statuses?per_page=100", pages=True):
+        if row["context"] not in seen:
+            seen.add(row["context"])
+            results.append(["status", row["id"], 1, row["state"]])
+    return sorted(results)
+
+
+def review_state(root, number):
+    """Resolution changes need not create a comment or edit an existing one."""
+    _, owner, name = root.split("/")
+    query = """
+    query($owner:String!, $name:String!, $number:Int!, $endCursor:String) {
+      repository(owner:$owner, name:$name) {
+        pullRequest(number:$number) {
+          reviewDecision
+          reviewThreads(first:100, after:$endCursor) {
+            nodes { id isResolved isOutdated }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      }
+    }"""
+    cmd = ["gh", "api", "--hostname", "github.com", "graphql", "--paginate", "--slurp",
+           "-f", "query=" + query, "-f", "owner=" + owner, "-f", "name=" + name,
+           "-F", "number=" + number]
+    pages = json.loads(subprocess.run(cmd, capture_output=True, check=True, timeout=90).stdout)
+    if not pages or any(page.get("errors") for page in pages):
+        raise ValueError("Incomplete review state")
+    prs = [page["data"]["repository"]["pullRequest"] for page in pages]
+    threads = sorted([node["id"], node["isResolved"], node["isOutdated"]]
+                     for pr in prs for node in pr["reviewThreads"]["nodes"])
+    return dict(decision=prs[-1]["reviewDecision"], threads=threads)
+
+
+def snapshot(url):
+    root, number = identity(url)
     pr = f"{root}/pulls/{number}"
     data = api(pr)
     if data["html_url"].lower() != url.lower():
         raise ValueError("PR identity changed")
     result = dict(url=url, head=data["head"]["sha"], branch=data["head"]["ref"],
+                  baseSha=data["base"]["sha"], eligibility=data.get("mergeable_state"),
                   base=data["base"]["ref"], state=data["state"], merged=data["merged"],
                   draft=data["draft"], auto=data["auto_merge"] is not None,
                   conflict=None if data.get("mergeable") is None else not data["mergeable"])
+    if result["state"] != "open" or result["merged"]:
+        return result
+    result["ci"] = ci_snapshot(root, result["head"])
+    result["review"] = review_state(root, number)
     for name, endpoint in (("reviews", pr + "/reviews"), ("inline", pr + "/comments"),
                            ("comments", f"{root}/issues/{number}/comments")):
         rows = []
         for item in api(endpoint + "?per_page=100", pages=True):
             row = [item["id"], item.get("updated_at"), item.get("state")]
-            if name == "reviews":
-                # Edited review summaries can lack updated_at. Never persist the text.
-                row.append(hashlib.sha256((item.get("body") or "").encode()).hexdigest())
+            # Edits may share timestamps or lack updated_at. Never persist the text.
+            row.append(hashlib.sha256((item.get("body") or "").encode()).hexdigest())
             rows.append(row)
         result[name] = sorted(rows)
     return result
@@ -60,14 +130,45 @@ def generation_id(value):
     return value
 
 
-def capture(url, head, base, generation=None):
+def capture(url, head, base, generation=None, base_ci=False, pending=False):
     generation = generation_id(uuid.uuid4().hex if generation is None else generation)
-    current = snapshot(url)
-    if (current["state"] != "open" or current["merged"] or current["auto"] or
-            current["conflict"] is not False or current["head"] != head or current["base"] != base):
-        raise ValueError("Reconcile PR state, conflict, auto-merge, head and base first")
+    if base_ci:
+        root, _ = identity(url)
+        current = dict(url=url, head=head, base=base, phase="base", ci=ci_snapshot(root, head, base))
+    else:
+        current = snapshot(url)
+        if (current["state"] != "open" or current["merged"] or current["auto"] or
+                current["conflict"] is not False or current["head"] != head or current["base"] != base):
+            raise ValueError("Reconcile PR state, conflict, auto-merge, head and base first")
+    if pending or base_ci:
+        # Also wake if an expected workflow never appears.
+        current["deadline"] = time.time() + 3600
     return dict(thread=os.environ["BB_THREAD_ID"], project=os.environ["BB_PROJECT_ID"],
                 generation=generation, baseline=current)
+
+
+def changed(baseline):
+    before = baseline.copy()
+    deadline = before.pop("deadline", None)
+    if deadline is not None and time.time() >= deadline:
+        return True
+    if before.get("phase") == "base":
+        root, _ = identity(before["url"])
+        after = dict(before, ci=ci_snapshot(root, before["head"], before["base"]))
+    else:
+        after = snapshot(before["url"]).copy()
+    if before == after:
+        return False
+    old, new = before.pop("ci", []), after.pop("ci", [])
+    if before != after or deadline is None:
+        return True
+    # Coalesce successful matrix jobs while others are pending. A workflow
+    # completion, changed failure or drained queue merits a policy recheck.
+    def significant(rows):
+        return [r for r in rows if r[-1] != "pending" and
+                (r[0] != "job" or r[-1] not in ("success", "neutral", "skipped"))]
+
+    return significant(old) != significant(new) or all(r[-1] != "pending" for r in new)
 
 
 def reconcile_stream(stream, baseline, mark, interval, attach_timeout):
@@ -104,7 +205,7 @@ def reconcile_stream(stream, baseline, mark, interval, attach_timeout):
                         deadline = time.monotonic() + attach_timeout
             if attached and (refresh or time.monotonic() >= deadline):
                 # Events before attachment (including reconnects) are never replayed.
-                if snapshot(baseline["url"]) != baseline:
+                if changed(baseline):
                     return "changed"
                 if stream.poll() is not None:
                     return "listener exited"
@@ -112,7 +213,12 @@ def reconcile_stream(stream, baseline, mark, interval, attach_timeout):
                 deadline = time.monotonic() + interval
 
 
-def listen(baseline, mark, interval=900, attach_timeout=60):
+def listen(baseline, mark, interval=120, attach_timeout=60):
+    if baseline.get("phase") == "base":
+        while not changed(baseline):
+            mark("watching")
+            time.sleep(45)
+        return "changed"
     cmd = ["gh", "event", "listen", "--resource", baseline["url"], "--event", EVENTS, "--follow"]
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as stream:
         try:
@@ -126,7 +232,7 @@ def listen(baseline, mark, interval=900, attach_timeout=60):
                     stream.kill()
 
 
-def watch(path, thread, project):
+def watch(path, thread, project, recover=False):
     record = json.loads(path.read_text())
     if (thread, project) != (record["thread"], record["project"]):
         raise ValueError("Wrong bb owner")
@@ -137,11 +243,49 @@ def watch(path, thread, project):
     status = path.with_suffix(".status.json")
     if status == path:
         raise ValueError("Use a unique .json baseline")
+    env = dict(os.environ, BB_THREAD_ID=thread, BB_PROJECT_ID=project)
+    queue_id = None
+    expected_due = None
+    renewed = 0
+    renewing = False
+
+    def bb(*args):
+        return subprocess.run(["bb", "thread", *args], check=True, capture_output=True,
+                              env=env, timeout=45).stdout
+
+    def notice(reason):
+        phase = "base CI" if baseline.get("phase") == "base" else "PR"
+        return (f"Series watch {generation} {reason}: {phase} {baseline['url']} at {baseline['head']}. "
+                "Ignore stale notices. Reconcile tracker, live PR and checks before any action.")
+
+    def update_wake(*args):
+        # A person may have edited, grouped or cancelled the scheduled row.
+        rows = json.loads(bb("queue", "list", thread, "--json"))
+        index = next((i for i, r in enumerate(rows) if r["id"] == queue_id), None)
+        if index is None:
+            raise ValueError("Recovery row missing")
+        row = rows[index]
+        text = dict(type="text", text=notice("recovery due"))
+        if (row.get("content") not in ([text], [dict(text, mentions=[])])
+                or row.get("groupWithNext") or (index and rows[index-1].get("groupWithNext"))
+                or row.get("sendAt") != expected_due or row["threadId"] != thread):
+            raise ValueError("Recovery row changed")
+        return bb("queue", "update", thread, queue_id, *args)
 
     def mark(state):
+        nonlocal renewed, expected_due, renewing
+        if state == "watching" and queue_id and time.monotonic() - renewed >= 300:
+            renewing = True
+            row = json.loads(update_wake("--send-at", "15m", "--json"))
+            if row["id"] != queue_id or row["threadId"] != thread or not row["sendAt"]:
+                raise ValueError("Unconfirmed recovery renewal")
+            expected_due = row["sendAt"]
+            renewed = time.monotonic()
+            renewing = False
         tmp = status.with_suffix(".tmp")
         tmp.write_text(json.dumps(dict(state=state, generation=generation, pid=os.getpid(), time=time.time(),
-                                       url=baseline["url"], head=baseline["head"])))
+                                       url=baseline["url"], head=baseline["head"],
+                                       queueId=queue_id, sendAt=expected_due)))
         tmp.replace(status)
 
     with (path.parent / "series-watch.lock").open("a") as lock:
@@ -149,18 +293,37 @@ def watch(path, thread, project):
         if status.exists():
             raise ValueError("Already armed or consumed. Reconcile before a fresh capture")
         mark("starting")
+        if recover:
+            # One server-side message survives loss of this process. Release
+            # that same row on change. Never enqueue a second wake on timeout.
+            try:
+                reply = json.loads(bb("tell", thread, "--mode", "queue", "--send-at", "15m",
+                                      "--json", notice("recovery due")))
+                row = reply["queuedMessage"]
+                if reply["delivery"] != "queued" or not row["sendAt"] or not row["id"]:
+                    raise ValueError("Missing recovery schedule")
+                queue_id = row["id"]
+                expected_due = row["sendAt"]
+                renewed = time.monotonic()
+                mark("starting")
+            except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+                mark("schedule uncertain")
+                raise
         try:
             why = listen(baseline, mark)
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+            if renewing:
+                # A changed or uncertain reservation is no longer ours to release.
+                mark("renewal uncertain")
+                raise
             why = "monitor failed"
         mark("notifying")
-        message = (f"Series watch {generation} {why}: {baseline['url']} at {baseline['head']}. "
-                   "Ignore stale notices. Reconcile tracker and live PR before any action.")
-        env = dict(os.environ, BB_THREAD_ID=thread, BB_PROJECT_ID=project)
         try:
-            subprocess.run(["bb", "thread", "tell", thread, "--mode", "queue", "--json", message],
-                           check=True, capture_output=True, env=env, timeout=45)
-        except (OSError, subprocess.SubprocessError):
+            if queue_id:
+                update_wake("--clear-send-at", "--json", notice(why))
+            else:
+                bb("tell", thread, "--mode", "queue", "--json", notice(why))
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
             mark("delivery uncertain")
             raise
         mark("sent")
@@ -174,16 +337,21 @@ if __name__ == "__main__":
     save.add_argument("url")
     save.add_argument("head")
     save.add_argument("base")
+    mode = save.add_mutually_exclusive_group()
+    mode.add_argument("--pending", action="store_true", help="Waiting for PR checks")
+    mode.add_argument("--base-ci", action="store_true", help="Watch push checks on the given base SHA")
     save.add_argument("--generation", help="Unique, non-sensitive identifier for this watch")
     run = commands.add_parser("watch")
     run.add_argument("path", type=Path)
     run.add_argument("thread")
     run.add_argument("project")
+    run.add_argument("--recover", action="store_true", help="Reserve and renew a delayed bb wake")
     args = parser.parse_args()
     try:
         if args.action == "capture":
-            print(json.dumps(capture(args.url, args.head, args.base, args.generation)))
+            print(json.dumps(capture(args.url, args.head, args.base, args.generation,
+                                     args.base_ci, args.pending)))
         else:
-            watch(args.path, args.thread, args.project)
+            watch(args.path, args.thread, args.project, args.recover)
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
         sys.exit(f"Watch stopped ({type(error).__name__}). Reconcile live state and monitor status.")

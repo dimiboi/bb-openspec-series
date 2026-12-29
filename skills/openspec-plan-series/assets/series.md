@@ -8,6 +8,10 @@
 - Execution mode (local, requested delegation or undecided), permitted checkout, worker constraints, provider/data boundaries and budget
 - Open decisions, owner and which step they block
 
+## PR boundaries
+
+Start with one PR. For each additional PR, explain the concrete value of the split and what would be lost by combining adjacent changes. Keep a single change as C1 when it suffices.
+
 ## C1 • <change-name> • depends on <none or earlier IDs>
 
 Outcome, affected interfaces/specs, non-goals and safe rollback.
@@ -28,9 +32,12 @@ Example checklist entries to replace
 
 ## Suggested request for the owner to send
 
-Choose the execution clause that matches the owner's request. Default to local work without dispatch when delegation is unspecified. If independent review is unavailable, report the unmet gate. Include a fresh worktree request only where authorized.
+Choose one clause for the proposed launch. Planning never authorizes dispatch. For full delivery with no execution mode specified, include the default review request in the actual prompt. State the proposed checkout and any review constraint in the handoff.
 
-- Local — Work locally in <authorized checkout>. Do not start child workers.
-- Delegated — Coordinate bb child workers within <constraints> using <authorized environment or fresh managed worktree per change>.
+- Default — Use a fresh managed worktree per change. Keep implementation with the coordinator. I request bounded read-only bb child reviewers for independent plan review, verification and final review, including rechecks, on the current provider.
+- Local only — Work locally in <authorized checkout>. Do not start child workers. Use <available independent review path>. If none is available, flag the first unavoidable stop before starting work, normally proposal review.
+- Delegated — Coordinate bb child workers, including independent reviewers, within <constraints> using <authorized environment or fresh managed worktree per change>.
 
-Deliver <series ID/revision, attached> using openspec-deliver-series. <Selected execution clause>. Work on one change at a time. I authorize <specific operations and limits, including whether to publish drafts, update PRs, mark ready, reply, resolve and monitor>. Stop for <decisions>. Leave merges to humans. Resume <automatically on verified merge or on request>. Finish at <endpoint>. Report the PRs, evidence, remaining risks and follow-ups.
+For full delivery, present this as a proposed request. Replace the execution clause, preserve user limits and remove operations outside the intended scope. For a narrower endpoint say exactly where to stop and whether monitoring continues.
+
+> /openspec-deliver-series Deliver <series ID/revision, attached> through the final verified human merge. <Selected execution clause>. Handle in-scope planning, revisions, implementation, checks, sync and archive, topic pushes and draft PRs, readiness, CI repairs, review fixes and replies. Monitor automatically, including recovery wakes and base checks. Notify me when each PR is ready or needs another review, on real decisions or blockers and on completion. Leave thread resolution and merges to me. Continue after each verified merge without a resume message.
