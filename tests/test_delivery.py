@@ -45,20 +45,49 @@ class Checks(unittest.TestCase):
 
     def test_coalesce_matrix_while_tracking_failures_and_feedback(self):
         self.assertIn("com.github.pull_request.check_suite.status.changed.v1", watch.EVENTS.split(","))
-        other = ["check", 2, 1, "pending"]
-        before = dict(url=URL, ci=[PENDING, other], comments=[])
+        def matrix(outcome):
+            check = dict(head_sha=HEAD, id=1, check_suite=dict(id=42),
+                         status="completed" if outcome else "in_progress", conclusion=outcome)
+            run = dict(head_sha=HEAD, id=2, check_suite_id=42, status="in_progress")
+            with patch.object(watch, "api", side_effect=[[check], [run], []]):
+                return watch.ci_snapshot("repos/example/demo", HEAD)
+
+        before = dict(url=URL, ci=matrix(None), comments=[])
         pending = dict(before, deadline=watch.time.time()+100)
         with patch.object(watch, "snapshot") as read:
-            read.return_value = dict(before, ci=[PASSED, other])
+            read.return_value = dict(before, ci=matrix("success"))
             self.assertFalse(watch.changed(pending))
             self.assertTrue(watch.changed(before))
-            for rows in ([FAILED, other], [PASSED], [other, ["run", 1, 2, "success"]]):
+            for rows in (matrix("failure"), [PASSED], [["run", 2, 1, "success"]]):
                 read.return_value = dict(before, ci=rows)
                 self.assertTrue(watch.changed(pending))
             read.return_value = dict(before, comments=[[9]])
             self.assertTrue(watch.changed(pending))
             read.return_value = dict(before, ci=[])
             self.assertTrue(watch.changed(dict(before, ci=[], deadline=0)))
+
+    def test_standalone_success_while_optional_check_pending(self):
+        other = ["check", 2, 1, "pending"]
+        before = dict(url=URL, ci=[PENDING, other], deadline=watch.time.time()+100)
+        with patch.object(watch, "snapshot", return_value=dict(url=URL, ci=[PASSED, other])):
+            self.assertTrue(watch.changed(before))
+        with patch.object(watch, "ci_snapshot", return_value=[PASSED, other]):
+            self.assertTrue(watch.changed(dict(before, phase="base", head=HEAD, base="main")))
+
+    @patch.object(watch, "review_state", return_value={})
+    def test_base_advance_without_conflict(self, review):
+        def read(base_sha, eligibility):
+            pr = dict(html_url=URL, head=dict(sha=HEAD, ref="feature"),
+                      base=dict(ref="main", sha=base_sha), mergeable_state=eligibility,
+                      state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
+            return [pr, [], [], [], [], [], []]
+        with patch.object(watch, "api", side_effect=read("b"*40, "clean")):
+            before = watch.snapshot(URL)
+        for sha, state, expected in (("b", "clean", False), ("c", "clean", True),
+                                     ("b", "behind", True), ("c", "behind", True)):
+            with self.subTest(sha=sha, state=state), patch.object(
+                    watch, "api", side_effect=read(sha*40, state)):
+                self.assertEqual(watch.changed(before), expected)
 
     def test_thread_resolution_without_comment(self):
         def page(i, resolved):
@@ -76,7 +105,7 @@ class Checks(unittest.TestCase):
 
     @patch.object(watch, "review_state", return_value={})
     def test_comment_edit_with_unchanged_metadata(self, review):
-        pr = dict(html_url=URL, head=dict(sha=HEAD, ref="feature"), base=dict(ref="main"),
+        pr = dict(html_url=URL, head=dict(sha=HEAD, ref="feature"), base=dict(ref="main", sha="d"*40),
                   state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
         for index in (1, 2):
             def capture(body):
@@ -98,6 +127,7 @@ class Continuation(unittest.TestCase):
         self.messages = {}
         self.releases = []
         self.renewals = []
+        self.due = 1
 
     def queue(self, cmd, **kwargs):
         self.assertEqual(cmd[:2], ["bb", "thread"])
@@ -109,7 +139,7 @@ class Continuation(unittest.TestCase):
             return Mock(stdout=json.dumps(dict(delivery="queued", queuedMessage=dict(id=key, sendAt=1))))
         if cmd[2:4] == ["queue", "list"]:
             return Mock(stdout=json.dumps([
-                dict(id=k, threadId="owner", sendAt=1, content=[dict(type="text", text=v, mentions=[])])
+                dict(id=k, threadId="owner", sendAt=self.due, content=[dict(type="text", text=v, mentions=[])])
                 for k, v in self.messages.items()]))
         self.assertEqual(cmd[2:5], ["queue", "update", "owner"])
         self.assertIn(cmd[5], self.messages)
@@ -118,6 +148,8 @@ class Continuation(unittest.TestCase):
         else:
             self.assertIn("--send-at", cmd)
             self.renewals.append(cmd[5])
+            self.due += 1
+            return Mock(stdout=json.dumps(dict(id=cmd[5], threadId="owner", sendAt=self.due)))
         return Mock(stdout="{}")
 
     def arm(self, record):
@@ -181,6 +213,53 @@ class Continuation(unittest.TestCase):
         self.assertEqual(self.renewals, [state["queueId"]])
         self.assertIn("lost recovery due", self.messages[state["queueId"]])
         self.assertFalse(self.releases)
+
+    def test_schedule_edit_before_renewal_or_release(self):
+        for renew in (True, False):
+            def edit(baseline, mark):
+                self.due = 99
+                if renew:
+                    mark("watching")
+                return "changed"
+            with self.subTest(renew=renew), patch.object(subprocess, "run", side_effect=self.queue), \
+                    patch.object(watch, "listen", side_effect=edit), \
+                    patch.object(watch.time, "monotonic", side_effect=[0, 301, 302]):
+                with self.assertRaisesRegex(ValueError, "Recovery row changed"):
+                    self.arm(dict(thread="owner", project="project", generation=str(renew),
+                                  baseline=dict(url=URL, head=HEAD)))
+                self.assertFalse(self.renewals)
+                self.assertFalse(self.releases)
+
+    def test_uncertain_renewal_does_not_attempt_release(self):
+        def renew(baseline, mark):
+            mark("watching")
+
+        def timeout(cmd, **kwargs):
+            if "--send-at" in cmd and cmd[2] == "queue":
+                raise subprocess.TimeoutExpired(cmd, 45)
+            return self.queue(cmd, **kwargs)
+
+        with patch.object(subprocess, "run", side_effect=timeout), \
+                patch.object(watch, "listen", side_effect=renew), \
+                patch.object(watch.time, "monotonic", side_effect=[0, 301]):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                self.arm(dict(thread="owner", project="project", generation="timeout",
+                              baseline=dict(url=URL, head=HEAD)))
+        self.assertFalse(self.releases)
+        state = json.loads((self.directory / "timeout.status.json").read_text())
+        self.assertEqual(state["state"], "renewal uncertain")
+
+    def test_release_uses_renewed_schedule(self):
+        def healthy(baseline, mark):
+            mark("watching")
+            return "changed"
+        with patch.object(subprocess, "run", side_effect=self.queue), \
+                patch.object(watch, "listen", side_effect=healthy), \
+                patch.object(watch.time, "monotonic", side_effect=[0, 301, 302]):
+            state = self.arm(dict(thread="owner", project="project", generation="renew",
+                                  baseline=dict(url=URL, head=HEAD)))
+        self.assertEqual(state["sendAt"], 2)
+        self.assertEqual(len(self.releases), 1)
 
     def test_personal_edit_is_preserved(self):
         def edit(*args):

@@ -23,6 +23,19 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(PLAN / "assets/series.md", "Observed", "revision", "Pending", "expected result")
         self.require_rule(PLAN / "assets/series.md", "Local", "Do not start child workers")
 
+    def test_handoff_has_independent_review_path(self):
+        template = PLAN / "assets/series.md"
+        self.require_rule(template, "no execution mode specified", "default review request")
+        self.require_rule(template, "Default", "bounded read-only bb child reviewers",
+                          "independent plan review", "final review")
+        self.require_rule(template, "Local only", "first unavoidable stop")
+        self.require_rule(DELIVER / "SKILL.md", "reviewers only", "coordinator writes",
+                          "before starting work")
+
+    def test_base_policy_change(self):
+        self.require_rule(DELIVER / "references/handoff.md", "base SHA", "merge eligibility",
+                          "branch policy", "affected CI", "renew independent review")
+
     def test_external_store(self):
         self.require_rule(DELIVER / "SKILL.md", "before dispatch", "before writes",
                           "rev-parse --show-toplevel", "store read-only", "explicitly authorized",

@@ -118,7 +118,7 @@ class Monitor(unittest.TestCase):
 
     @patch.object(watch, "review_state", return_value={})
     def test_snapshot(self, review):
-        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk"),
+        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk", sha="d"*40),
                   state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
         with patch.object(watch, "api", side_effect=[pr, [], [], [], [], [{"id": 5, "body": "private text"}], []]) as api:
             snapshot = watch.snapshot(self.url)
@@ -130,7 +130,7 @@ class Monitor(unittest.TestCase):
 
     @patch.object(watch, "review_state", return_value={})
     def test_review_summary_edit(self, review_state):
-        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk"),
+        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk", sha="d"*40),
                   state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
 
         def read(body):
@@ -211,7 +211,7 @@ elif "--paginate" in sys.argv:
     print("[[]]")
 else:
     print(json.dumps(dict(html_url=os.environ["URL"], head=dict(sha=os.environ["SHA"], ref="feature"),
-                          base=dict(ref="trunk"), state="open", merged=False, draft=False,
+                          base=dict(ref="trunk", sha="d"*40), state="open", merged=False, draft=False,
                           auto_merge=None, mergeable=True)))
 """)
         bb = folder / "bb"

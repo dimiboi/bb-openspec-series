@@ -32,10 +32,11 @@ Example checklist entries to replace
 
 ## Suggested request for the owner to send
 
-Choose the execution clause that matches the owner's request. Default to local work without dispatch when delegation is unspecified. If independent review is unavailable, report the unmet gate. Include a fresh worktree request only where authorized.
+Choose one clause for the proposed launch. Planning never authorizes dispatch. For full delivery with no execution mode specified, include the default review request in the actual prompt. State the proposed checkout and any review constraint in the handoff.
 
-- Local — Work locally in <authorized checkout>. Do not start child workers.
-- Delegated — Coordinate bb child workers within <constraints> using <authorized environment or fresh managed worktree per change>.
+- Default — Use a fresh managed worktree per change. Keep implementation with the coordinator. I request bounded read-only bb child reviewers for independent plan review, verification and final review, including rechecks, on the current provider.
+- Local only — Work locally in <authorized checkout>. Do not start child workers. Use <available independent review path>. If none is available, flag the first unavoidable stop before starting work, normally proposal review.
+- Delegated — Coordinate bb child workers, including independent reviewers, within <constraints> using <authorized environment or fresh managed worktree per change>.
 
 For full delivery, present this as a proposed request. Replace the execution clause, preserve user limits and remove operations outside the intended scope. For a narrower endpoint say exactly where to stop and whether monitoring continues.
 

@@ -49,13 +49,18 @@ def ci_snapshot(root, sha, push_branch=None):
     if push_branch is not None:
         query.update(event="push", branch=push_branch)
     runs = api(root + "/actions/runs?" + urlencode(query), pages=True, collection="workflow_runs")
+    pending_suites = {run["check_suite_id"] for run in runs
+                      if run.get("check_suite_id") and run["status"] != "completed"}
     results = []
     for kind, rows in (("check", checks), ("run", runs)):
         for row in rows:
             if row["head_sha"] != sha:
                 raise ValueError("Unexpected CI revision")
             outcome = row["conclusion"] if row["status"] == "completed" else "pending"
-            results.append([kind, row["id"], row.get("run_attempt", 1), outcome or "pending"])
+            # Only a matching pending workflow can supply the later completion wake.
+            covered = kind == "check" and (row.get("check_suite") or {}).get("id") in pending_suites
+            results.append(["job" if covered else kind, row["id"],
+                            row.get("run_attempt", 1), outcome or "pending"])
     # Commit statuses arrive newest first. Ignore superseded results for the same context.
     seen = set()
     for row in api(commit + "/statuses?per_page=100", pages=True):
@@ -99,6 +104,7 @@ def snapshot(url):
     if data["html_url"].lower() != url.lower():
         raise ValueError("PR identity changed")
     result = dict(url=url, head=data["head"]["sha"], branch=data["head"]["ref"],
+                  baseSha=data["base"]["sha"], eligibility=data.get("mergeable_state"),
                   base=data["base"]["ref"], state=data["state"], merged=data["merged"],
                   draft=data["draft"], auto=data["auto_merge"] is not None,
                   conflict=None if data.get("mergeable") is None else not data["mergeable"])
@@ -160,7 +166,7 @@ def changed(baseline):
     # completion, changed failure or drained queue merits a policy recheck.
     def significant(rows):
         return [r for r in rows if r[-1] != "pending" and
-                (r[0] != "check" or r[-1] not in ("success", "neutral", "skipped"))]
+                (r[0] != "job" or r[-1] not in ("success", "neutral", "skipped"))]
 
     return significant(old) != significant(new) or all(r[-1] != "pending" for r in new)
 
@@ -239,7 +245,9 @@ def watch(path, thread, project, recover=False):
         raise ValueError("Use a unique .json baseline")
     env = dict(os.environ, BB_THREAD_ID=thread, BB_PROJECT_ID=project)
     queue_id = None
+    expected_due = None
     renewed = 0
+    renewing = False
 
     def bb(*args):
         return subprocess.run(["bb", "thread", *args], check=True, capture_output=True,
@@ -260,18 +268,24 @@ def watch(path, thread, project, recover=False):
         text = dict(type="text", text=notice("recovery due"))
         if (row.get("content") not in ([text], [dict(text, mentions=[])])
                 or row.get("groupWithNext") or (index and rows[index-1].get("groupWithNext"))
-                or not row.get("sendAt") or row["threadId"] != thread):
+                or row.get("sendAt") != expected_due or row["threadId"] != thread):
             raise ValueError("Recovery row changed")
-        bb("queue", "update", thread, queue_id, *args)
+        return bb("queue", "update", thread, queue_id, *args)
 
     def mark(state):
-        nonlocal renewed
+        nonlocal renewed, expected_due, renewing
         if state == "watching" and queue_id and time.monotonic() - renewed >= 300:
-            update_wake("--send-at", "15m", "--json")
+            renewing = True
+            row = json.loads(update_wake("--send-at", "15m", "--json"))
+            if row["id"] != queue_id or row["threadId"] != thread or not row["sendAt"]:
+                raise ValueError("Unconfirmed recovery renewal")
+            expected_due = row["sendAt"]
             renewed = time.monotonic()
+            renewing = False
         tmp = status.with_suffix(".tmp")
         tmp.write_text(json.dumps(dict(state=state, generation=generation, pid=os.getpid(), time=time.time(),
-                                       url=baseline["url"], head=baseline["head"], queueId=queue_id)))
+                                       url=baseline["url"], head=baseline["head"],
+                                       queueId=queue_id, sendAt=expected_due)))
         tmp.replace(status)
 
     with (path.parent / "series-watch.lock").open("a") as lock:
@@ -289,6 +303,7 @@ def watch(path, thread, project, recover=False):
                 if reply["delivery"] != "queued" or not row["sendAt"] or not row["id"]:
                     raise ValueError("Missing recovery schedule")
                 queue_id = row["id"]
+                expected_due = row["sendAt"]
                 renewed = time.monotonic()
                 mark("starting")
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
@@ -297,6 +312,10 @@ def watch(path, thread, project, recover=False):
         try:
             why = listen(baseline, mark)
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+            if renewing:
+                # A changed or uncertain reservation is no longer ours to release.
+                mark("renewal uncertain")
+                raise
             why = "monitor failed"
         mark("notifying")
         try:
