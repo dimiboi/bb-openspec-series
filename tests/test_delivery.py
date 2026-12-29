@@ -1,0 +1,211 @@
+"""Offline GitHub and bb boundaries of a delivery. Never contact either service."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/openspec-deliver-series/scripts"))
+import watch
+
+
+URL = "https://github.com/example/demo/pull/42"
+HEAD = "a" * 40
+PENDING = ["check", 1, 1, "pending"]
+PASSED = ["check", 1, 1, "success"]
+FAILED = ["check", 1, 1, "failure"]
+
+
+class Checks(unittest.TestCase):
+    def test_paginated_ci_and_latest_status(self):
+        def check(i):
+            return dict(id=i, head_sha=HEAD, status="completed", conclusion="success")
+
+        def response(*pages):
+            return Mock(stdout=json.dumps(pages))
+
+        pages = [response(dict(check_runs=[check(1)]), dict(check_runs=[check(2)])),
+                 response(dict(workflow_runs=[dict(check(3), run_attempt=2)])),
+                 response([dict(context="test", id=4, state="pending")],
+                          [dict(context="test", id=3, state="failure")])]
+        with patch.object(subprocess, "run", side_effect=pages) as run:
+            result = watch.ci_snapshot("repos/example/demo", HEAD, "release/next")
+        self.assertEqual(result, [PASSED, ["check", 2, 1, "success"],
+                                  ["run", 3, 2, "success"], ["status", 4, 1, "pending"]])
+        for call in run.call_args_list:
+            self.assertIn(HEAD, call.args[0][4])
+            self.assertIn("--paginate", call.args[0])
+        self.assertIn("event=push&branch=release%2Fnext", run.call_args_list[1].args[0][4])
+        with patch.object(watch, "api", side_effect=[[dict(check(1), head_sha="b"*40)], []]):
+            with self.assertRaises(ValueError):
+                watch.ci_snapshot("repos/example/demo", HEAD)
+
+    def test_coalesce_matrix_while_tracking_failures_and_feedback(self):
+        self.assertIn("com.github.pull_request.check_suite.status.changed.v1", watch.EVENTS.split(","))
+        other = ["check", 2, 1, "pending"]
+        before = dict(url=URL, ci=[PENDING, other], comments=[])
+        pending = dict(before, deadline=watch.time.time()+100)
+        with patch.object(watch, "snapshot") as read:
+            read.return_value = dict(before, ci=[PASSED, other])
+            self.assertFalse(watch.changed(pending))
+            self.assertTrue(watch.changed(before))
+            for rows in ([FAILED, other], [PASSED], [other, ["run", 1, 2, "success"]]):
+                read.return_value = dict(before, ci=rows)
+                self.assertTrue(watch.changed(pending))
+            read.return_value = dict(before, comments=[[9]])
+            self.assertTrue(watch.changed(pending))
+            read.return_value = dict(before, ci=[])
+            self.assertTrue(watch.changed(dict(before, ci=[], deadline=0)))
+
+    def test_thread_resolution_without_comment(self):
+        def page(i, resolved):
+            node = dict(id=i, isResolved=resolved, isOutdated=False)
+            pr = dict(reviewDecision=None, reviewThreads=dict(nodes=[node]))
+            return dict(data=dict(repository=dict(pullRequest=pr)))
+        with patch.object(subprocess, "run") as run:
+            run.return_value.stdout = json.dumps([page(1, False), page(2, False)])
+            before = watch.review_state("repos/example/demo", "42")
+            run.return_value.stdout = json.dumps([page(1, False), page(2, True)])
+            after = watch.review_state("repos/example/demo", "42")
+            self.assertNotEqual(before, after)
+            self.assertEqual(len(after["threads"]), 2)
+            self.assertIn("--paginate", run.call_args.args[0])
+
+    @patch.object(watch, "review_state", return_value={})
+    def test_comment_edit_with_unchanged_metadata(self, review):
+        pr = dict(html_url=URL, head=dict(sha=HEAD, ref="feature"), base=dict(ref="main"),
+                  state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
+        for index in (1, 2):
+            def capture(body):
+                pages = [[], [], []]
+                pages[index] = [dict(id=100, body=body)]
+                with patch.object(watch, "api", side_effect=[pr, [], [], [], *pages]):
+                    return watch.snapshot(URL)
+            before = capture("original text")
+            self.assertNotIn("original text", json.dumps(before))
+            self.assertNotEqual(before, capture("edited text"))
+
+
+@patch.dict(os.environ, BB_THREAD_ID="owner", BB_PROJECT_ID="project")
+class Continuation(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+        self.messages = {}
+        self.releases = []
+        self.renewals = []
+
+    def queue(self, cmd, **kwargs):
+        self.assertEqual(cmd[:2], ["bb", "thread"])
+        if cmd[2] == "tell":
+            self.assertIn("--send-at", cmd)
+            self.assertEqual(cmd[3], "owner")
+            key = str(len(self.messages))
+            self.messages[key] = cmd[-1]
+            return Mock(stdout=json.dumps(dict(delivery="queued", queuedMessage=dict(id=key, sendAt=1))))
+        if cmd[2:4] == ["queue", "list"]:
+            return Mock(stdout=json.dumps([
+                dict(id=k, threadId="owner", sendAt=1, content=[dict(type="text", text=v, mentions=[])])
+                for k, v in self.messages.items()]))
+        self.assertEqual(cmd[2:5], ["queue", "update", "owner"])
+        self.assertIn(cmd[5], self.messages)
+        if "--clear-send-at" in cmd:
+            self.releases.append(cmd[-1])
+        else:
+            self.assertIn("--send-at", cmd)
+            self.renewals.append(cmd[5])
+        return Mock(stdout="{}")
+
+    def arm(self, record):
+        path = self.directory / (record["generation"] + ".json")
+        path.write_text(json.dumps(record))
+        watch.watch(path, "owner", "project", recover=True)
+        return json.loads(path.with_suffix(".status.json").read_text())
+
+    def test_two_pr_wakes_through_final_base(self):
+        # Drive the actual capture, reconciliation, lock and queue code through
+        # successive generations. The model's decisions are a separate evaluation.
+        def pr(url, sha, ci, **overrides):
+            return dict(dict(url=url, head=sha, base="main", state="open", merged=False,
+                             auto=False, conflict=False, ci=ci, inline=[]), **overrides)
+
+        def wait_pr(before, after):
+            with patch.object(watch, "snapshot", side_effect=[before, after]):
+                record = watch.capture(before["url"], before["head"], "main", pending=PENDING in before["ci"])
+                self.assertEqual(self.arm(record)["state"], "sent")
+
+        def on_attach(baseline, mark):
+            self.assertTrue(watch.changed(baseline))
+            return "changed"
+
+        with patch.object(subprocess, "run", side_effect=self.queue), \
+                patch.object(watch, "listen", wraps=watch.listen) as listen:
+            for i, url in enumerate([URL, URL[:-2]+"43"]):
+                listen.side_effect = on_attach
+                ready = pr(url, "c"*40, [PASSED])
+                if i == 0:
+                    wait_pr(pr(url, HEAD, [PENDING]), pr(url, HEAD, [FAILED]))
+                    fixed = pr(url, "b"*40, [PASSED])
+                    wait_pr(fixed, dict(fixed, inline=[[8]]))
+                wait_pr(pr(url, ready["head"], [PENDING]), ready)
+                wait_pr(ready, dict(ready, merged=True, state="closed"))
+                listen.side_effect = None
+                landed = ("d" if i == 0 else "e")*40
+                with patch.object(watch, "ci_snapshot", side_effect=[[PENDING], [PASSED]]) as ci:
+                    record = watch.capture(url, landed, "main", base_ci=True)
+                    self.arm(record)
+                    self.assertEqual(ci.call_args.args, ("repos/example/demo", landed, "main"))
+                    self.assertIn(landed, self.releases[-1])
+                    with self.assertRaises(ValueError):
+                        self.arm(record)
+        self.assertEqual(len(self.messages), 8)
+        self.assertEqual(len(set(self.releases)), 8)
+        self.assertTrue(all("changed" in m for m in self.releases))
+
+    def test_renew_then_process_loss_leaves_one_scheduled_wake(self):
+        def crash(baseline, mark):
+            mark("watching")
+            raise SystemExit()
+
+        with patch.object(subprocess, "run", side_effect=self.queue), \
+                patch.object(watch, "listen", side_effect=crash), \
+                patch.object(watch.time, "monotonic", side_effect=[0, 301, 302]):
+            with self.assertRaises(SystemExit):
+                self.arm(dict(thread="owner", project="project", generation="lost",
+                              baseline=dict(url=URL, head=HEAD)))
+        state = json.loads((self.directory / "lost.status.json").read_text())
+        self.assertEqual(self.renewals, [state["queueId"]])
+        self.assertIn("lost recovery due", self.messages[state["queueId"]])
+        self.assertFalse(self.releases)
+
+    def test_personal_edit_is_preserved(self):
+        def edit(*args):
+            self.messages["0"] = "New owner message"
+            return "changed"
+        with patch.object(subprocess, "run", side_effect=self.queue), \
+                patch.object(watch, "listen", side_effect=edit):
+            with self.assertRaisesRegex(ValueError, "Recovery row changed"):
+                self.arm(dict(thread="owner", project="project", generation="edit",
+                              baseline=dict(url=URL, head=HEAD)))
+        self.assertFalse(self.releases)
+
+    def test_uncertain_schedule_or_release_never_resends(self):
+        for stage in ("schedule", "delivery"):
+            def timeout(cmd, **kwargs):
+                result = self.queue(cmd, **kwargs)
+                if stage == "schedule" or cmd[3] == "update":
+                    raise subprocess.TimeoutExpired(cmd, 45)
+                return result
+            with patch.object(subprocess, "run", side_effect=timeout), \
+                    patch.object(watch, "listen", return_value="changed"):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    self.arm(dict(thread="owner", project="project", generation=stage,
+                                  baseline=dict(url=URL, head=HEAD)))
+            state = json.loads((self.directory / (stage+".status.json")).read_text())
+            self.assertEqual(state["state"], stage+" uncertain")
+        self.assertEqual(len(self.messages), 2)
+        self.assertEqual(len(self.releases), 1)
