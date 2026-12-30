@@ -4,7 +4,7 @@ Use this procedure for a full delivery request. A standalone proposal, edit or a
 
 ## Assign the work
 
-The orchestrator owns phase decisions and acceptance. In bb worker mode, use the [same writer](workers.md) for preparation, Apply, tests, sync, archive and subsequent repairs. Give it only the current phase and relevant checklist IDs. Require it to finish its processes and report the candidate before review. Pause checkout writes until the reviewer returns. Use distinct bb threads with read-only checkout access for proposal challenge, Verify and draft PR review. Return corrections to the writer and rechecks to the same reviewer for that phase. In reviewers-only or local mode the coordinator performs the writer's work.
+The orchestrator owns phase decisions and acceptance. In bb worker mode, use the [same writer](workers.md#dispatch-and-settlement) for preparation, Apply, tests, sync, archive and subsequent repairs. Give it only the current phase and relevant checklist IDs. Require it to finish its processes and report the candidate before review. Pause checkout writes until the reviewer returns. Use distinct bb threads with read-only checkout access for proposal challenge, Verify and draft PR review. Return corrections to the writer and rechecks to the same reviewer for that phase. In reviewers-only or local mode the coordinator performs the writer's work.
 
 Use this assignment order for a delegated change. Access refers to the checkout. Proposal and Verify stay private. After publication, authorized PR reviewers also submit comment-only reviews on GitHub. Each role names one bb child for the change. Skip phases outside the agreed endpoint. Repeat only affected phases after a correction.
 
@@ -19,7 +19,7 @@ Use this assignment order for a delegated change. Access refers to the checkout.
 | Repair PR | Writer | Write |
 | Recheck PR | PR reviewer | Read |
 
-The parent publishes before draft review and after each repair. Apply the [PR status table](handoff.md) before assigning new work on a published PR and after each result. Keep missing verification, sync and archive due before review in draft. A deferral alone does not move a prerequisite to human acceptance. Follow the [review procedure](handoff.md) for additional originating reviewers and clearance. The following lifecycle instructions apply to the authorized writer. The parent checks returned evidence and resolves conflicts without routinely repeating the work or skipping independent checks.
+The parent publishes before draft review and after each repair. Apply the [PR status table](status.md#pr-status-table) before assigning new work on a published PR and after each result. Keep missing verification, sync and archive due before review in draft. A deferral alone does not move a prerequisite to human acceptance. Follow the [review procedure](review.md#reviewer-roster) for additional originating reviewers and clearance. The following lifecycle instructions apply to the authorized writer. The parent checks returned evidence and resolves conflicts without routinely repeating the work or skipping independent checks.
 
 ## Native inputs and lifecycle
 
@@ -37,7 +37,7 @@ At proposal review, map each claim to the simplest repeatable check. Prefer auto
 
 ## Apply an owner decision
 
-Match the instruction to the checklist item and its authority. Preserve mandatory policy, approvals and agreed product guarantees. If the owner cannot waive the check or a required claim would lose its only proof, keep the affected milestone blocked, explain the remaining obligation and continue independent work. Ask only about an unresolved conflict. For a published PR, first reconcile live state and follow the [handoff rules](handoff.md) before renewed work.
+Match the instruction to the checklist item and its authority. Preserve mandatory policy, approvals and agreed product guarantees. If the owner cannot waive the check or a required claim would lose its only proof, keep the affected milestone blocked, explain the remaining obligation and continue independent work. Ask only about an unresolved conflict. For a published PR, first reconcile live state and follow [While the PR is open](status.md#while-the-pr-is-open) before renewed work.
 
 Read the reply in context. Volunteering to run a test changes the tester and preserves the existing deadline. Move the deadline only when the owner explicitly changes it or chooses that option in a timing question. If ambiguity blocks work, clarify once.
 
@@ -54,7 +54,7 @@ Read the reply in context. Volunteering to run a test changes the tester and pre
 
 ## Implement and verify
 
-Read `openspec instructions apply --change NAME --json` and all context files. Repair missing prerequisites through preparation and review before implementing. Honor blocked and all-done states. Use native task locations and recheck each task before marking it. Refresh progress after edits. When work reveals a plan omission, revisit the plan, invalidate affected proof and obtain fresh review before continuing. Never silently redefine success.
+Read `openspec instructions apply --change NAME --json` and all context files. Repair missing prerequisites through preparation and review before implementing. Honor blocked and all-done states. Use native task locations and recheck each task before marking it. Prove a risky integration early in a disposable environment. Refresh progress after edits. When work reveals a plan omission, revisit the plan, invalidate affected proof and obtain fresh review before continuing. Never silently redefine success.
 
 Require a fresh read-only verifier to compare the exact candidate with requirements, scenarios, design, tasks and test evidence. Check completeness, correctness and coherence. Reproduce actionable findings, repair and reverify. Require `openspec validate NAME --strict` and project checks. Record any unavailable evidence separately.
 
@@ -68,4 +68,4 @@ After an interruption, inspect both the active path and the archive destination 
 
 Compare every declared delta with the canonical specs. Record additions, modifications, renames, removals and already-applied changes. For ordinary sync, read the current specs instructions and rules and perform the native `openspec-sync-specs` procedure synchronously within this assignment. Preserve unrelated requirements, scenarios and nested capability paths. Never guess a missing original, silently retire a capability or choose archive without needed sync. Reconcile partial results against disk. If no deltas need sync, leave canonical files alone.
 
-Re-read all affected specs, compare the result with every delta and validate with `openspec validate --specs --strict` where specs exist. On mismatch leave the active change in place. Move the verified change once to the pinned destination without overwriting existing files, complete lifecycle handling and confirm the archive exists and the active entry is gone. Check the entire resulting diff, rerun affected tests and strict validation and include the archived contract and canonical specs in the [final PR review](handoff.md). Honor any required pre-publication review. Never repeat archive to address later PR feedback.
+Re-read all affected specs, compare the result with every delta and validate with `openspec validate --specs --strict` where specs exist. On mismatch leave the active change in place. Move the verified change once to the pinned destination without overwriting existing files, complete lifecycle handling and confirm the archive exists and the active entry is gone. Check the entire resulting diff, rerun affected tests and strict validation and include the archived contract and canonical specs in the [final PR review](review.md). Honor any required pre-publication review. Never repeat archive to address later PR feedback.

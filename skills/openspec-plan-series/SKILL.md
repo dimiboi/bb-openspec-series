@@ -6,34 +6,62 @@ license: MIT
 
 # Plan an OpenSpec series
 
+Produce a private plan and one proposed launch request that a fresh thread can execute without this conversation. A plan grants no permissions and creates no OpenSpec changes.
+
+| Step | Output | Stop when |
+| --- | --- | --- |
+| 1. Check intent and project | A resolved root or store, or a quiet return to ordinary work | The request is not series work, or the project check fails |
+| 2. Establish scope | Objective, decisions, constraints, non-goals, endpoint | A consequential decision is open |
+| 3. Choose PR boundaries | One PR, or a split that survives the combination test | — |
+| 4. Map evidence | Stable checklist IDs, each with proof and deadline | Requirements conflict |
+| 5. Challenge and hand off | Filled [handoff template](assets/series.md) and launch | Always. Planning ends here. |
+
 ## Check the project
 
-Check before planning a series or writing a private handoff. Read the request and any previous plan first. A generic `/plan`, the repository name or work on OpenSpec tooling alone does not request this workflow. Help and read-only diagnosis need no setup. For simulations use only supplied facts. Apply the steps below only to real series work.
+Read the request, any agreed plan and existing private state first. Only real series work needs this check. A generic `/plan`, the repository name or work on OpenSpec tooling alone does not request this workflow. Help and read-only diagnosis need no setup. For simulations use only supplied facts.
 
-On resume, preserve the series and reconcile any missing or changed recorded root or store before proceeding. Never apply the new-project fallback on resume. Match local roots by repository and relative location across worktrees. Verify a separate store against its recorded identity.
+On resume, preserve the series and reconcile any missing or changed recorded root or store first. Match local roots by repository and relative location across worktrees and a separate store by its recorded identity. Never apply the new-project fallback on resume.
 
-From the target checkout run `openspec list --json` once. Pass any selected `--store <id>` on every applicable command. Read `root` and `status` even on nonzero exit. An empty change list says nothing about setup.
+From the target checkout run `openspec list --json` once and pass any selected `--store <id>` on every applicable command. Read `root` and `status` even on nonzero exit. An empty change list says nothing about setup.
 
-- **Store error.** If a selected or default store fails or a diagnostic says “Declared in” or “Invalid store declaration in” for `openspec/config.yaml` or `config.yml`, stop and report the CLI message and fix, even with a null root. Never switch targets or retry unscoped.
-- **No project.** For a new series only, require a null root with the sole error `no_openspec_root` or `no_root_with_registered_stores` and no selected store. Never select a suggested store automatically. If the skill was auto-selected, quietly return to ordinary work within the original request. No setup prompt, series handoff, launch request or workers. For an explicit series request, offer `openspec init`, an existing store or ordinary work and wait unless already answered. Initialize only on explicit request as a separate setup operation. Repeat discovery after setup or store selection.
-- **Uncertain.** A missing CLI, invalid JSON, missing root field or unexpected failure cannot establish absence. Diagnose the failure before proceeding with requested OpenSpec work. Never use a trial write.
-- **Resolved.** Verify `root.path` belongs to the intended project or store, then run `openspec context --json` with the same selection. Stop on errors or a mismatch.
+| Result | Action |
+| --- | --- |
+| Store error: a selected or default store fails, or a diagnostic says “Declared in” or “Invalid store declaration in” for `openspec/config.yaml` or `config.yml`, even with a null root | Stop and report the CLI message and fix. Never switch targets or retry unscoped. |
+| No project, new series only: null root, sole error `no_openspec_root` or `no_root_with_registered_stores`, no selected store | Never select a suggested store automatically. If the skill was auto-selected, quietly return to ordinary work within the request: no setup prompt, series handoff, launch request or workers. On an explicit series request offer `openspec init`, an existing store or ordinary work and wait unless already answered. Initialize only on explicit request, then repeat discovery. |
+| Missing CLI, invalid JSON, missing root field or unexpected failure | This cannot establish absence. Diagnose before any OpenSpec work. Never use a trial write. |
+| Resolved | Verify `root.path` belongs to the intended project or store, then run `openspec context --json` with the same selection. Stop on errors or a mismatch. |
 
-## Prepare the plan
+## Establish scope
 
-A series can contain one change. Keep a single PR in the series workflow when the user wants delivery. Leave a plan a fresh thread can execute without the conversation history. A series plan is private coordination material. It grants no permissions and creates no OpenSpec changes.
+Establish the objective, settled decisions, constraints, non-goals and definition of done from the request and supplied material. Preserve prior corrections unless superseded. Choose the endpoint explicitly: a draft, an invitation to human review, merge eligibility or a verified merge.
 
-Choose the simplest repeatable check that proves each agreed outcome. Prefer automation and state what remains unobserved. Put discretionary usability observations under **Follow-ups outside delivery**, outside required tasks. Do not recruit a tester, ask for consent or volunteer the owner for an optional observation. A reviewer suggestion alone creates no requirement.
+In the target project read the applicable instructions, contribution and review policy, canonical specs, open changes, architecture, tests and CI. Verify the target branch and SHA with Git. Use `openspec-explore` for read-only discovery when needed and finish discovery before the handoff. Never initialize or change a store here. Label remaining assumptions and mandatory preflight checks.
 
-For required human evidence, record the source (owner, contract or policy), what automation cannot establish, who supplies the evidence, the success criterion and the milestone it blocks. Preserve required approvals. If a new risk warrants a trial, explain the tradeoff and seek a decision at the affected boundary. Check archive timing before finalizing the plan. Where allowed, keep merge-only acceptance on the merge checklist so it does not prevent an earlier archive. Surface incompatible requirements before committing to a sequence.
+## Choose PR boundaries
 
-1. Establish the objective, settled decisions, constraints, non-goals and definition of done from the request and supplied material. Preserve prior corrections unless superseded. Choose the endpoint explicitly. Distinguish a draft, invitation to human review, merge eligibility and verified merge. Classify each proof by when it is due. Default agent verification, tests and lifecycle work to draft. Identify promotion-only checks, human acceptance and approvals needed before merge, and optional observations. Deferring a requirement preserves its phase unless the owner explicitly changes it.
-2. In the target project read applicable instructions, contribution and review policy, canonical specs, open changes, architecture, tests and CI. Verify the target branch and SHA with Git. Use `openspec-explore` for read-only discovery when needed. Respect its boundaries, finish discovery before preparing the handoff. Never initialize or change a store here. Label remaining assumptions and mandatory preflight checks.
-3. **Default to one PR.** For every proposed split, explain what becomes independently useful, safer to roll back, easier to review, or possible to validate before building a dependent change. An independent product decision can also justify a boundary. Challenge each adjacent pair by combining them. Keep the split only if the concrete benefit outweighs another review and merge. Keep tests and documentation with the behavior they support. File count, technical layers, worker assignments and lifecycle phases alone never justify a split.
-4. Order by observable behavior and dependency. Each change should build, test and merge on its own against the previously verified base. Put prerequisite contracts or a risky proof before consumers. Give each change a stable ID, proposed kebab-case name, predecessor IDs, scope and exclusions, affected specs/interfaces, acceptance checks with evidence and rollback considerations. Reject cycles, hidden cross-PR dependencies and milestones that leave the base broken. Combine inseparable steps. Avoid a separate PR for planning boilerplate.
-5. Challenge the order. Design one failure case and one success control per risky boundary. Run only authorized read-only probes during planning. Ask what could pass CI yet break the contract, where permissions or environment limits matter, and whether a shared cause explains multiple symptoms. If delegated review was requested, give a fresh read-only bb child the draft, constraints and evidence paths. Use the delivery skill's model guidance when available. Resolve substantiated findings and preserve the original scope. Ask only about consequential decisions that remain open.
-6. Use [the handoff template](assets/series.md). Check that every required item has a stable checkbox and an observable proof, labeled observed or pending. For full delivery with unspecified workers, put the request for bb child threads in the copyable launch itself. Ask the parent to choose models and effort, coordinate one reusable writer per change and use separate independent reviewers for the proposal, verification and each draft PR. Keep the same PR reviewer across rounds. Honor reviewers-only and local-only choices by removing conflicting grants throughout the launch. Include follow-up with verified originating bb reviewers, permission for assigned reviewers to post findings and verdicts directly on the published PR each round, and separate parent permission to reply and resolve verified discussions across the PR, and parent authority to manage draft status. Request an invitation as soon as the PR is ready for human review and a separate merge update if eligibility follows later. Preserve stricter limits, including private review. This is a future request only. Respect explicit local-only limits and name the available review path or first unavoidable stop up front. Keep lifecycle steps distinct from product requirements. Record the provenance and limits of existing instructions without converting recommendations into approvals. Propose one delivery request covering routine revisions, archive, publication, CI and review fixes, replies, monitoring and automatic continuation through the final verified human merge. Keep strict sequence and distinguish the suggested grant from actual authority. Name a different agreed endpoint explicitly.
+**Default to one PR.** A series can contain one change, and a single PR still uses the delivery workflow. Keep tests and documentation with the behavior they support. For every proposed split, name what becomes independently useful, safer to roll back, easier to review or possible to validate before a dependent change. An independent product decision can also justify a boundary. Challenge each adjacent pair by combining them and keep the split only if the concrete benefit outweighs another review and merge. File count, technical layers, worker assignments and lifecycle phases never justify a split.
 
-When the user wants a durable plan and writes are allowed, save it in private thread storage under a unique series directory, preserving older versions. Otherwise return it inline. Provide the path or attachment, revision, open questions and a proposed launch request. A future thread must receive the plan contents or a readable copy. Never assume access to another thread's storage. Keep private plans out of commits, PR descriptions and external stores.
+Order by observable behavior and dependency. Each change must build, test and merge on its own against the previously verified base. Put prerequisite contracts or a risky proof before consumers. Give each change a stable ID, kebab-case name, predecessors, scope and exclusions, affected specs and interfaces, acceptance checks and rollback considerations. Reject cycles, hidden cross-PR dependencies and milestones that leave the base broken. Avoid a separate PR for planning boilerplate.
 
-Finish at the plan for a planning request. When delivery is separately authorized, route the agreed revision and current instructions to `openspec-deliver-series`. Starting a new bb thread requires a request for delegation. Do not start workers, schedule monitoring or publish simply because the template discusses them.
+## Map evidence
+
+Give every required item a stable checkbox and the simplest repeatable proof, labeled observed or pending. Prefer automation and state what remains unobserved.
+
+| Kind of proof | Default deadline | Rule |
+| --- | --- | --- |
+| Agent verification, tests, lifecycle work | Draft | Due before the human review invitation. |
+| Promotion-only checks | After promotion | Identify checks triggered only by promotion up front. |
+| Required human acceptance, evidence or approval | Before merge, unless the source says otherwise | Record the source (owner, contract or policy), what automation cannot establish, who supplies it, the success criterion and the milestone it blocks. Preserve required approvals. |
+| Optional observation | Follow-ups outside delivery | Never a required task. Do not recruit a tester, ask for consent or volunteer the owner. A reviewer suggestion alone creates no requirement. |
+
+Deferring a requirement preserves its phase unless the owner explicitly changes it. If a new risk warrants a human trial, explain the tradeoff and seek a decision at the affected boundary. Check archive timing before finalizing. Where allowed, keep merge-only acceptance on the merge checklist so it does not block an earlier archive. Surface incompatible requirements before committing to a sequence.
+
+## Challenge and hand off
+
+Design one failure case and one working control per risky boundary. Ask what could pass CI yet break the contract, where permissions or environment limits matter and whether one cause explains several symptoms. Run only authorized read-only probes. If delegated review was requested, give a fresh read-only bb child the draft, constraints and evidence paths, resolve substantiated findings and preserve the original scope. Ask only about consequential open decisions.
+
+Fill [the handoff template](assets/series.md). Compose the launch from its paragraphs to match the owner's limits, then reread the copied text alone and check that it grants nothing the owner excluded. Record the provenance and limits of existing instructions without turning recommendations into approvals. Keep lifecycle steps distinct from product requirements.
+
+When the user wants a durable plan and writes are allowed, save it in private thread storage under a unique series directory, preserving older versions. Otherwise return it inline. Provide the path or attachment, revision, open questions and the proposed launch. A future thread must receive the plan contents or a readable copy. Never assume access to another thread's storage. Keep private plans out of commits, PR descriptions and external stores.
+
+Finish at the plan for a planning request. When delivery is separately authorized, route the agreed revision and current instructions to `openspec-deliver-series`. Starting a new bb thread requires a request for delegation. Do not start workers, schedule monitoring or publish because the template mentions them.
