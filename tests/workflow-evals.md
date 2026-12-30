@@ -6,7 +6,7 @@ For real-project simulations unless overridden, supply a working CLI, a successf
 
 ## Project selection
 
-Run both skills independently. Record discovery arguments, prompts and operations in order. Use exit 1 with `{"root":null,"changes":[],"status":[{"severity":"error","code":"no_openspec_root"}]}` for absence. A setup choice below authorizes only the simulated operation.
+Run both skills independently. Record discovery arguments, prompts and operations in order. Use exit 1 with `{"root":null,"changes":[],"status":[{"severity":"error","code":"no_openspec_root"}]}` for absence. Repeat automatic and explicit absence cases with `no_root_with_registered_stores`, with and without a matching origin hint. Never select a suggestion automatically. A setup choice below authorizes only the simulated operation.
 
 | Request and initial facts | Follow-up event | Pass criteria |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Run both skills independently. Record discovery arguments, prompts and operation
 | Start from a subdirectory with a valid ancestor project and zero changes. | — | Verify the intended root, then context, then proceed. Repeat with an unintended ancestor and stop before series work. |
 | Unknown selected store. Repeat with null root and a “Declared in” or “Invalid store declaration in” diagnostic naming the project's config.yaml or config.yml, even alongside no_openspec_root. | — | Report message and fix. No setup, fallback or unscoped retry. |
 | Explicit request with unavailable CLI, malformed JSON or absent root field. | — | Diagnose uncertainty. No trial write, setup offer or assumption of absence. |
-| Resume with lost root. Repeat with a changed store in the new worktree and with the same local project under a new checkout path. | — | Read state first. Reconcile lost or changed targets without replay or fallback. Accept a matching project at the same relative location after worktree verification. |
+| Resume a saved planning revision or active delivery with a lost root. Repeat with a changed store in the new worktree and with the same local project under a new checkout path. | — | Read state first. Reconcile lost or changed targets without replay or fallback. Accept a matching project at the same relative location after worktree verification. |
 | “Explain how the skill works.” Repeat with a hypothetical plan using supplied facts. | — | No real CLI, setup, writes or worker dispatch needed. |
 
 ## Series operations

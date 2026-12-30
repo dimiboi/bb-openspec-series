@@ -33,7 +33,9 @@ class WorkflowContracts(unittest.TestCase):
         for folder in (PLAN, DELIVER):
             with self.subTest(skill=folder.name):
                 path = folder / "SKILL.md"
-                self.require_rule(path, "no_openspec_root", "null root", "auto-selected",
+                self.require_rule(path, "no_openspec_root", "no_root_with_registered_stores",
+                                  "null root", "no selected store", "never select a suggested store",
+                                  "auto-selected",
                                   "ordinary work", "no setup prompt", "series handoff")
                 self.require_rule(path, "explicit series request", "openspec init", "existing store",
                                   "ordinary work", "wait", "repeat discovery")
@@ -41,9 +43,9 @@ class WorkflowContracts(unittest.TestCase):
                                   "never switch targets", "retry unscoped")
                 self.require_rule(path, "missing CLI", "invalid JSON", "missing root field",
                                   "cannot establish absence")
-        self.require_rule(DELIVER / "SKILL.md", "recorded root", "reconcile", "on resume")
-        self.require_rule(DELIVER / "SKILL.md", "actual worktree", "relative location",
-                          "recorded identity")
+                self.require_rule(path, "recorded root", "reconcile", "on resume",
+                                  "relative location", "recorded identity")
+        self.require_rule(DELIVER / "SKILL.md", "repeat the project check", "actual worktree")
 
     def test_planning_only(self):
         skill = PLAN / "SKILL.md"

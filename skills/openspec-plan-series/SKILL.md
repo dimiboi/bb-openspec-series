@@ -8,12 +8,14 @@ license: MIT
 
 ## Check the project
 
-Check before planning a series or writing a private handoff. Identify the intended checkout and store from the request and any previous plan. A generic `/plan`, the repository name or work on OpenSpec tooling alone does not request this workflow. Help and read-only diagnosis need no setup. For simulations use only supplied facts. Apply the steps below only to real series work.
+Check before planning a series or writing a private handoff. Read the request and any previous plan first. A generic `/plan`, the repository name or work on OpenSpec tooling alone does not request this workflow. Help and read-only diagnosis need no setup. For simulations use only supplied facts. Apply the steps below only to real series work.
+
+On resume, preserve the series and reconcile any missing or changed recorded root or store before proceeding. Never apply the new-project fallback on resume. Match local roots by repository and relative location across worktrees. Verify a separate store against its recorded identity.
 
 From the target checkout run `openspec list --json` once. Pass any selected `--store <id>` on every applicable command. Read `root` and `status` even on nonzero exit. An empty change list says nothing about setup.
 
-- **Store error.** If the selected store fails or a diagnostic says “Declared in” or “Invalid store declaration in” for `openspec/config.yaml` or `config.yml`, stop and report the CLI message and fix, even with a null root. Never switch targets or retry unscoped.
-- **No project.** Use this branch only for a null root with `no_openspec_root`, no other error and no selected store. If auto-selected, quietly return to ordinary work within the original request. No setup prompt, series handoff, launch request or workers. For an explicit series request, offer `openspec init`, an existing store or ordinary work and wait unless already answered. Initialize only on explicit request as a separate setup operation. Repeat discovery after setup or store selection.
+- **Store error.** If a selected or default store fails or a diagnostic says “Declared in” or “Invalid store declaration in” for `openspec/config.yaml` or `config.yml`, stop and report the CLI message and fix, even with a null root. Never switch targets or retry unscoped.
+- **No project.** For a new series only, require a null root with the sole error `no_openspec_root` or `no_root_with_registered_stores` and no selected store. Never select a suggested store automatically. If the skill was auto-selected, quietly return to ordinary work within the original request. No setup prompt, series handoff, launch request or workers. For an explicit series request, offer `openspec init`, an existing store or ordinary work and wait unless already answered. Initialize only on explicit request as a separate setup operation. Repeat discovery after setup or store selection.
 - **Uncertain.** A missing CLI, invalid JSON, missing root field or unexpected failure cannot establish absence. Diagnose the failure before proceeding with requested OpenSpec work. Never use a trial write.
 - **Resolved.** Verify `root.path` belongs to the intended project or store, then run `openspec context --json` with the same selection. Stop on errors or a mismatch.
 
