@@ -55,6 +55,45 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(PLAN / "assets/series.md", "Observed", "revision", "Pending", "expected result")
         self.require_rule(PLAN / "assets/series.md", "Local", "Do not start child workers")
 
+    def test_human_checks_need_a_basis_and_a_deadline(self):
+        skill = PLAN / "SKILL.md"
+        self.require_rule(skill, "prefer automation", "follow-ups outside delivery",
+                          "do not recruit", "suggestion alone")
+        self.require_rule(skill, "required human evidence", "source", "success criterion",
+                          "milestone", "archive timing", "merge checklist")
+        self.require_rule(PLAN / "assets/series.md", "reliable submission", "in draft",
+                          "unaided discovery", "before merge")
+        procedure = DELIVER / "references/delivery.md"
+        self.require_rule(procedure, "proposal review", "archive timing", "merge checklist",
+                          "never check off an unperformed test")
+        self.require_rule(procedure, "at verify", "each claim due now", "scripted", "pending")
+        self.require_rule(DELIVER / "references/workers.md", "evidence due in draft",
+                          "merge-only acceptance", "unsupported claims")
+
+    def test_owner_decisions_preserve_remaining_obligations(self):
+        procedure = DELIVER / "references/delivery.md"
+        self.require_rule(procedure, "mandatory policy", "approvals", "only proof",
+                          "continue independent work")
+        rows = [line.casefold() for line in procedure.read_text().splitlines() if line.startswith("|")]
+        for choice, effect in (("defer for now", "original deadline"),
+                               ("test before merge", "withhold merge advice"),
+                               ("test after merge", "one owner follow-up"),
+                               ("remove the test", "no follow-up")):
+            with self.subTest(choice=choice):
+                self.assertTrue(any(choice in row and effect in row for row in rows))
+        self.require_rule(procedure, "duplicate input", "unfinished steps", "never count",
+                          "reject stale results", "never repeat sync or archive")
+        self.require_rule(DELIVER / "assets/state.md", "decision", "checklist ID",
+                          "previous and new timing", "evidence to refresh")
+        self.require_rule(DELIVER / "references/handoff.md", "tracker-only", "return to draft",
+                          "before dispatch", "final head and PR text", "unrelated blockers")
+
+    def test_actionable_blockers(self):
+        self.require_rule(DELIVER / "SKILL.md", "what passed", "blocked milestone",
+                          "who can act", "tradeoff", "suppress repeat questions")
+        self.require_rule(DELIVER / "references/handoff.md", "mandatory check", "without offering",
+                          "settled answer")
+
     def test_handoff_has_independent_review_path(self):
         template = PLAN / "assets/series.md"
         self.require_rule(template, "no execution mode specified", "default request",

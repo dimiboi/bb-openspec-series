@@ -5,6 +5,8 @@
 - Commission and scope, grants and restrictions, endpoint, automatic or manual continuation
 - Current change ID, human-readable outcome and position, completed changes and next unstarted ID
 - Current stop condition and recorded owner decisions with their scope
+- Per decision, source and checklist ID, prior plan revision, previous and new timing or removal, affected assignments and claims, evidence to refresh, steps completed and still pending
+- Per required human check, authority, gap in automated evidence, responsible person, success criterion, blocking milestone and observed result or pending status
 - Required checklist IDs with evidence links, separate follow-ups
 - Base SHA and checks, environment ID/path, topic, writer, outstanding processes
 - Execution mode and source of delegation authority, current checkout owner and handoff status
