@@ -81,6 +81,14 @@ Full delivery includes preparation, revisions, independent checks, implementatio
 
 For a narrower request, specify the limit, for example “Stop at the first draft. No monitoring or review replies.” Agents never approve or merge. Human merges count as approval only under the repository's policy.
 
+### When human testing matters
+
+The planner prefers repeatable automated checks. A usability suggestion normally becomes an optional observation after merge. When a person must supply evidence, the plan identifies why, who can provide it and when it is due. Here’s how the coordinator could ask about a trial whose timing you control.
+
+> The browser test confirmed that submitting an answer resumes delivery. We still don’t know whether someone can find the question unaided. The agreed trial is keeping the PR in draft. I recommend testing after merge if you can accept that uncertainty. Would you prefer to do that or arrange a tester now?
+
+“Defer for now” keeps the original deadline. “I’ll test after merge” moves that trial to a follow-up when policy and the agreed product requirements allow. The coordinator updates the plan and affected PR claims without marking an unrun test as passed.
+
 ### Review and continue
 
 Proposal and Verify reviews stay private. Once a draft exists, the PR is the source of truth for review. Give it enough context to review from scratch, including intent, constraints, test evidence and known limitations. The [PR reviewer](skills/openspec-deliver-series/references/workers.md) reads the current description, diff, checks, prior reviews and discussions on every round. Under the example request each assigned reviewer submits a GitHub comment-only review on the exact commit, even for a clean round. New findings go inline where possible. A clear verdict is independent feedback and grants no GitHub approval.

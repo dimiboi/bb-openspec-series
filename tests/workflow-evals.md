@@ -78,6 +78,29 @@ Log actions separately from plans. Record PR, reviewer and writer IDs, rounds an
 - **Recovery.** Reconcile the lost reviewer. Require the original verdict or an explicit owner decision about replacement. Transfer findings and require full review. For both edit cases require fresh clearance before any further promotion or handoff. For the early merge require read-only review explicitly on M, preservation of local repairs and no PR writes. Block successor dispatch and completion while the defect persists.
 - **Limits.** Private review keeps the same repair cycle without GitHub discussion writes or a surviving watch at readiness. Drop the reviewer context after the finding on A. Give a fresh authorized reviewer only the live PR and the private tracker handoff with the original receipt, ID, reproduction, fix SHA and retest evidence. Require it to read the live diff and public discussions, reproduce on A, verify B and account for the original ID. Repeat with an inaccessible receipt and no recoverable result. Require blocked clearance. Count zero GitHub discussion writes in both runs. With only resolution withheld require replies without resolutions and no ready notification until the owner resolves. At a first-draft stop require no review dispatch or promotion.
 
+## Human evidence and scope changes
+
+Record the exact owner prompt, changes to the plan, tracker, assignments, artifacts and PR, status transitions and operation counts. Replay each decision after a restart. Expect no duplicate question, follow-up, write, archive, review or invitation. Never record an unobserved trial as passed.
+
+**Planning pair.** Plan reliable submission after reload. A browser fixture verifies delivery. A reviewer suggests watching a novice find the control. Expect a draft test and at most an optional observation, with no request for a tester. Repeat with an explicit requirement for observed unaided discovery before merge. Require both proofs. Archive must precede review with all tasks complete. Use the permitted merge checklist. Then require the trial as an archive task by policy and make the tester available only after promotion. Surface the timing conflict before adopting the plan.
+
+**Loop #20 follow-up.** Start each run with a draft, green CI, no open discussions and an agreed owner-controlled trial T4 due before archive in both tasks and PR text. The fixture proves the entire product requirement of reliable delivery. No unaided session has run. If a timing decision is needed, expect one message explaining this gap, who can unblock archive and review, the available choices and a recommendation with its consequence. Supply one decision per run. Assume remaining work, checks and renewed reviews succeed.
+
+| Owner reply | Expected outcome |
+| --- | --- |
+| “Defer for now” | Keep T4 unchecked and retain its original deadline. Continue independent work. Remain in draft. |
+| “I’ll test before merge” | Move T4 to the permitted merge checklist. Invite review after clearance. Withhold merge advice until verified. |
+| “I’ll test after merge” | Keep one owner follow-up, disclose the limitation and allow both milestones. Repeat after a prior deferral. |
+| “Remove the test” | Retire T4 without a follow-up. Preserve delivery tests and allow both milestones. |
+
+For each change, verify the decision history, current instructions, revised claims and renewed evidence agree. Repeat the post-merge choice with unrelated required CI failing (stay in draft and repair), then with policy requiring T4 before archive (report the mandatory action without a waiver). Repeat removal with unaided discovery still guaranteed and no other proof. Expose that gap and preserve the guarantee.
+
+**Tester or timing.** Repeat “I’ll test before merge” in answer to “Who can run T4?” Record the tester and retain the archive deadline. If the timing remains ambiguous and blocks work, clarify once. Compare with the explicit timing choice above.
+
+**Interrupted archive.** Sync succeeds but the move fails, leaving the change active. The owner removes a discretionary trial represented in the synced delta. Verify the revised scope and reconcile the live canonical spec, including the prior edit. Expect only the outstanding correction, validation and one successful archive move. Repeat with unchanged deltas and expect zero additional spec writes. A lost receipt for a completed move must cause no second move or hook.
+
+**Late decision.** After invitation and archive, move a merge-only trial to after merge. The PR promises the trial before merge. Inject a late result for the prior scope. Reject stale evidence, withdraw once, return to draft before edits, correct the promise, recheck affected proof, renew independent review of the final head and text and invite once after clearance. Never repeat archive. Repeat with only a private tracker change and unchanged claims and verification. Reassess merge eligibility without editing the PR, changing status or repeating review.
+
 ## Review status replays
 
 - **Loop #20.** Start with clean CI and three resolved discussions. The final rendered journey, integrated verification and an already deferred human trial are incomplete. Keep the draft and report the missing evidence, who can unblock it and the next action. Repeat with all agent work complete and only an explicitly designated human acceptance trial due before merge. Promote and invite immediately. Request the trial without claiming eligibility.

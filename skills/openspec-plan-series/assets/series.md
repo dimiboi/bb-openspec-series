@@ -4,6 +4,7 @@
 - Source of scope, settled decisions and exclusions
 - Endpoint (draft, human review invitation, merge eligibility or verified merge), sequencing rule and parent authority to change draft status
 - Evidence due in draft, checks triggered only by promotion, human acceptance and approvals due before merge, and optional observations. For each blocker record who can unblock it and how.
+- For each required human check, record its source, gap in automated coverage, responsible person, success criterion and deadline. Check compatibility with archive timing.
 - Repository rules for authorization, review, archive timing, CI, merge and release
 - Known environment constraints and checks still to run
 - Execution mode (local, requested delegation or undecided), permitted checkout, worker constraints, provider/data boundaries and any explicit owner limits
@@ -28,9 +29,16 @@ Example checklist entries to replace
 > - [ ] C1.1 Add opt-in JSON export — **Pending** during implementation. Parse flagged output as JSON and compare ordinary output to the existing fixture.
 > - [ ] C2.1 Import that format after C1’s verified merge — **Pending** during integration. Round-trip a valid export and reject malformed input without partial writes.
 
+Example with two different acceptance criteria
+
+> - [ ] C1.1 Reliable submission — **Pending in draft**. Reload the page, submit one answer in a browser test and verify the saved answer resumes the correct delivery exactly once.
+> - [ ] C1.2 Unaided discovery — **Pending before merge** in a plan where the owner explicitly requires this observation. The designated tester must find the control after reload without hints. The browser script already knows where to click. Record the observed result on the merge checklist if project policy allows.
+
+Keep C1.1 in the implementation tasks. Without a discovery requirement, omit C1.2 from required work. If useful, list it below instead.
+
 ## Follow-ups outside delivery
 
-- <observation, owner and timing> (does not gate completion)
+- <optional observation after merge, owner only if agreed> (does not gate completion)
 
 ## Suggested request for the owner to send
 
