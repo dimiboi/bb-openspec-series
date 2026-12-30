@@ -99,8 +99,20 @@ def ci_blockers(rows, evidence, *, invite):
         yield "Unverified empty check set"
 
     actual = {check_key(row[:3]): row[3] for row in rows}
-    if (len(actual) != len(rows) or len(expected) != len(rows)
-            or set(map(check_key, expected)) != actual.keys()):
+    if len(actual) != len(rows):
+        yield "Duplicate CI attempt"
+        return
+    # The snapshot covers the whole commit, including unrelated manual runs.
+    # Remove only verified out-of-scope rows, never anything in the due set.
+    due = set(map(check_key, expected))
+    for entry in evidence.get("excludedChecks", []):
+        key = check_key(entry["check"])
+        if (key in due or key not in actual or actual[key] != entry["outcome"]
+                or not has_reason(entry.get("reason"))):
+            yield "Invalid or stale CI exclusion"
+            return
+        del actual[key]
+    if len(due) != len(expected) or due != actual.keys():
         yield "Missing, duplicate or unexpected CI attempt"
         return
 

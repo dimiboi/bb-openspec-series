@@ -78,6 +78,25 @@ class Review(unittest.TestCase):
                       checkExceptions=[dict(exception, outcome="failure")])
         self.assertTrue(list(review.blockers(self.live, record)))
 
+    def test_unrelated_manual_run_requires_a_verified_exclusion(self):
+        required, optional = ["run", 9, 1], ["run", 10, 2]
+        exclusion = dict(check=optional, outcome="failure", reason="Manual experiment outside PR policy")
+        self.live["review"]["threads"] = []
+        for gate in (dict(pre_ready=True), dict(invite=True), {}):
+            self.live["draft"] = self.pr["draft"] = gate.get("pre_ready", False)
+            for outcome in ("success", "failure", "pending", None):
+                self.live["ci"] = [optional + ["failure"]]
+                if outcome:
+                    self.live["ci"].append(required + [outcome])
+                record = dict(self.evidence(), expectedChecks=[required], excludedChecks=[exclusion])
+                with self.subTest(gate=gate, outcome=outcome):
+                    self.assertEqual(bool(list(review.blockers(self.live, record, **gate))),
+                                     outcome != "success")
+                for invalid in ([], [dict(exclusion, reason=" ")], [dict(exclusion, outcome="success")],
+                                [dict(exclusion, check=["run", 10, 1])], [exclusion, exclusion],
+                                [exclusion, dict(exclusion, check=required, outcome=outcome)]):
+                    self.assertTrue(list(review.blockers(self.live, dict(record, excludedChecks=invalid), **gate)))
+
     def test_human_invitation_and_merge_gates(self):
         self.live["review"].update(threads=[], decision="REVIEW_REQUIRED")
         self.live["eligibility"] = self.pr["mergeable_state"] = "blocked"

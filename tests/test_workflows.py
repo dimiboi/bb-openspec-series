@@ -189,6 +189,7 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(handoff, "read back", "timeout", "never override an owner hold")
         self.require_rule(handoff, "preReviewComplete", "workersSettled", "mergeRequirementsMet")
         self.require_rule(handoff, "expectedChecks", "missing checks", "noChecksReason")
+        self.require_rule(handoff, "excludedChecks", "verified reason", "never exclude an applicable check")
         self.require_rule(handoff, "promotionOnly", "invite", "no exception permits a failure")
         self.require_rule(DELIVER / "assets/state.md", "status authority", "owner holds", "readback")
 
