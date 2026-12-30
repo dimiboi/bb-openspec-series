@@ -28,7 +28,7 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(template, "no execution mode specified", "default request",
                           "replace the entire execution clause")
         self.require_rule(template, "Reviewers only", "coordinator as writer",
-                          "independent read-only bb child reviewers")
+                          "independent bb child reviewers with read-only checkout access")
         self.require_rule(template, "Local only", "first unavoidable stop",
                           "remove all later bb reviewer dispatch")
         skill = DELIVER / "SKILL.md"
@@ -68,8 +68,8 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(workers, "thread.parentThreadId", "executionOptions", "next turn")
         self.require_rule(workers, "uncertain response", "--include-hidden", "--include-archived",
                           "before retrying", "outside the expected parent", "queued or uncertain assignment")
-        self.require_rule(DELIVER / "references/delivery.md", "same writer", "pause writes",
-                          "distinct read-only bb threads", "rechecks to the same reviewer")
+        self.require_rule(DELIVER / "references/delivery.md", "same writer", "pause checkout writes",
+                          "distinct bb threads with read-only checkout access", "rechecks to the same reviewer")
         self.require_rule(DELIVER / "references/handoff.md", "sole publisher", "exclusive Git",
                           "same writer before any repair")
         self.require_rule(DELIVER / "assets/state.md", "execution mode", "parent and child IDs",
@@ -81,7 +81,7 @@ class WorkflowContracts(unittest.TestCase):
         launch = template.split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
         for phrase in ("Act as the orchestrator", "I request bb child threads",
                        "current provider", "one reusable writer per change",
-                       "separate read-only reviewers for proposal review, implementation verification",
+                       "separate reviewers for proposal review, implementation verification",
                        "model and reasoning effort", "Return repairs to the writer",
                        "publication and monitoring with the parent",
                        "Do not substitute native subagents or allow further delegation"):
@@ -94,6 +94,23 @@ class WorkflowContracts(unittest.TestCase):
         self.assertIn("human and mixed discussions unless explicitly reserved", launch)
         self.assertIn("zero unresolved discussions", launch)
         self.assertIn("Leave approval and merging to me", launch)
+
+    def test_pr_is_the_review_record(self):
+        for path in (PLAN / "assets/series.md", SKILLS.parent / "README.md"):
+            launch = path.read_text().split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
+            for phrase in ("Keep proposal and Verify reviews private", "PR as the source of truth",
+                           "each assigned PR reviewer to post one comment-only GitHub review per round",
+                           "new findings inline", "a verdict even when clear", "parent reply with evidence"):
+                self.assertIn(phrase, launch)
+        workers = DELIVER / "references/workers.md"
+        self.require_rule(workers, "start each round from the live PR", "resolved and outdated",
+                          "full paginated conversation")
+        self.require_rule(workers, "checkout read-only", "submit one GitHub COMMENT review",
+                          "never approve", "in private mode make no external comments")
+        handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "reviewer posts directly", "never silently switch modes")
+        self.require_rule(handoff, "timeout", "reconcile the paginated PR history", "receipts")
+        self.require_rule(handoff, "reviewMode", "reviewId", "reviewBodyHash", "privateReason")
 
     def test_final_review_gate(self):
         handoff = DELIVER / "references/handoff.md"

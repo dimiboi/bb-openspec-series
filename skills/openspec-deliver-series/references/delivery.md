@@ -4,9 +4,9 @@ Use this procedure for a full delivery request. A standalone proposal, edit or a
 
 ## Assign the work
 
-The orchestrator owns phase decisions and acceptance. In bb worker mode, use the [same writer](workers.md) for preparation, Apply, tests, sync, archive and subsequent repairs. Give it only the current phase and relevant checklist IDs. Require it to finish its processes and report the candidate before review. Pause writes until the reviewer returns. Use distinct read-only bb threads for proposal challenge, Verify and draft PR review. Return corrections to the writer and rechecks to the same reviewer for that phase. In reviewers-only or local mode the coordinator performs the writer's work.
+The orchestrator owns phase decisions and acceptance. In bb worker mode, use the [same writer](workers.md) for preparation, Apply, tests, sync, archive and subsequent repairs. Give it only the current phase and relevant checklist IDs. Require it to finish its processes and report the candidate before review. Pause checkout writes until the reviewer returns. Use distinct bb threads with read-only checkout access for proposal challenge, Verify and draft PR review. Return corrections to the writer and rechecks to the same reviewer for that phase. In reviewers-only or local mode the coordinator performs the writer's work.
 
-Use this assignment order for a delegated change. Each role names one bb child for the change. Skip phases outside the agreed endpoint. Repeat only affected phases after a correction.
+Use this assignment order for a delegated change. Access refers to the checkout. Proposal and Verify stay private. After publication, authorized PR reviewers also submit comment-only reviews on GitHub. Each role names one bb child for the change. Skip phases outside the agreed endpoint. Repeat only affected phases after a correction.
 
 | Phase | Child role | Access |
 | --- | --- | --- |

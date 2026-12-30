@@ -9,6 +9,7 @@ SKILL = Path(__file__).resolve().parents[1] / "skills/openspec-deliver-series"
 sys.path.insert(0, str(SKILL / "scripts"))
 import review
 import worker
+import watch
 
 
 class Workers(unittest.TestCase):
@@ -139,10 +140,14 @@ class Workers(unittest.TestCase):
 
         primary = assignments["PR reviewer"]
         live = dict(draft=False, eligibility="clean", conflict=False, review=dict(threads=[], decision=None),
-                    candidate="repaired", feedback="addressed", checks="passed")
-        evidence = dict(candidate="repaired", round="2", requiredReviewers=[primary],
+                    head="a"*40, reviews=[], candidate="b"*64, feedback="addressed", checks="passed")
+        evidence = dict(candidate=live["candidate"], reviewMode="pr", round="2", requiredReviewers=[primary],
                         reviewWorkComplete=True, addressedFeedback="addressed", passedChecks="passed",
                         verdicts={primary: dict(candidate="original", round="1", verdict="clear", receipt="old")})
         self.assertTrue(list(review.blockers(live, evidence)))
-        evidence["verdicts"][primary].update(candidate="repaired", round="2", receipt="recheck")
+        evidence["verdicts"][primary].update(candidate=live["candidate"], round="2", receipt="recheck")
+        self.assertTrue(list(review.blockers(live, evidence)))
+        body = f"Agent review 2 · clear\n<!-- bb-candidate: {live['candidate']} -->\nRepair verified."
+        live["reviews"] = [watch.review_row(dict(id=9, commit_id=live["head"], state="COMMENTED", body=body))]
+        evidence["verdicts"][primary].update(reviewId=9, reviewBodyHash=review.digest_body(body))
         self.assertEqual(list(review.blockers(live, evidence)), [])

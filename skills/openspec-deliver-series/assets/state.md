@@ -14,9 +14,10 @@
 - Sync and archive status, canonical validation, path, pending lifecycle actions
 - PR URL, base/head refs and SHAs, CI runs and required results
 - Draft stop or readiness authority, prerequisites, transition proof, outstanding checks by SHA and next wake or manual checkpoint
-- PR review grants (delegate, publish findings, reply, resolve which discussions), reviewer ID and independent review path
+- PR review mode (pr or private), authority and limits (delegate, post reviews, reply, resolve which discussions), reviewer ID and independent review path
 - Required reviewer IDs (primary and originating), bb thread ↔ GitHub review and root IDs, receipt or owner mapping, external follow-up grant and return path
 - Per round, assignment and result IDs, PR, base/head SHAs, expected, reviewed and live title and body digests, verdict, evidence, limitations and next action
+- Per reviewer and round, publication intent, verified GitHub review ID, URL, state, commit and body digest or reason for authorized private review
 - Per finding, stable ID, source, impact, blocking status, disposition, fix SHA, retest and reviewer confirmation
 - Per published finding, review ID, root comment and discussion IDs, verified replies and resolution receipts, reserved discussions and outstanding feedback
 - Watch phase (PR checks, human review or base checks), generation, baseline path, terminal ID, fallback queue ID and due time, last verified state and cleanup
