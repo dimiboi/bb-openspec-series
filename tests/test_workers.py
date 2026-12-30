@@ -43,7 +43,7 @@ class Workers(unittest.TestCase):
         events = [
             ("client/turn/requested", dict(requestId="request", execution=execution)),
             ("turn/input/accepted", dict(clientRequestId="request")),
-            ("item/completed", dict(item=dict(type="agentMessage"))),
+            ("item/completed", dict(item=dict(type="agentMessage", text="clear"))),
             ("turn/completed", dict(status="completed")),
         ]
         rows = [dict(threadId="child", seq=i, type=kind, scope=dict(turnId="turn"), data=body)
@@ -73,6 +73,37 @@ class Workers(unittest.TestCase):
                                      (rows[3]["data"], dict(status="failed"))):
                 with patch.dict(target, override), self.assertRaises(ValueError):
                     verify()
+
+    def test_progress_cannot_stand_in_for_final_reply(self):
+        def row(seq, kind, **data):
+            return dict(seq=seq, type=kind, threadId="child", scope=dict(turnId="t"), data=data)
+
+        events = [
+            row(1, "client/turn/requested", requestId="r", execution=self.record("child")["executionOptions"]),
+            row(2, "turn/input/accepted", clientRequestId="r"),
+            row(3, "item/completed", item=dict(type="agentMessage", text="Checking")),
+            *[row(i, "item/started") for i in range(4, 55)],
+            row(55, "item/completed", item=dict(type="agentMessage", text="Changes requested")),
+            row(56, "thread/tokenUsage/updated"),
+            row(57, "turn/completed", status="completed"),
+        ]
+
+        def fake(*args):
+            if args[1] == "show":
+                return self.record("child")
+            start, limit = int(args[4]), int(args[6])
+            return events[start:start + limit]
+
+        with patch.object(worker, "bb", side_effect=fake):
+            with self.assertRaisesRegex(ValueError, "not the final"):
+                worker.verify("child", turn=(1, 2, 3, 57), **self.settings)
+            receipt = worker.verify("child", turn=(1, 2, 55, 57), **self.settings)
+            self.assertEqual(receipt["resultSeq"], 55)
+            del events[55]  # Compacted metadata can leave sequence gaps.
+            self.assertEqual(worker.verify("child", turn=(1, 2, 55, 57), **self.settings), receipt)
+            del events[-1]
+            with self.assertRaises(ValueError):
+                worker.verify("child", turn=(1, 2, 55, 57), **self.settings)
 
     def test_default_handoff(self):
         workers = (SKILL / "references/workers.md").read_text()

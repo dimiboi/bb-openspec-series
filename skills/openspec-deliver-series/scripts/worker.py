@@ -17,18 +17,44 @@ def event(child, seq, kind):
     return rows[0]
 
 
+def check_final_message(child, turn, result, completed):
+    # A turn can contain several progress messages. Read only the tail of this
+    # specific turn, even when thread output has moved on to another assignment.
+    cursor = result
+    # bb can compact earlier turns, leaving gaps in event sequence numbers.
+    while cursor < completed:
+        rows = bb("thread", "log", child, "--after-seq", str(cursor),
+                  "--limit", str(min(50, completed - cursor)))
+        if not rows:
+            raise ValueError("Incomplete turn history")
+        for row in rows:
+            if row["threadId"] != child or not cursor < row["seq"] <= completed:
+                raise ValueError("Unexpected event in turn history")
+            cursor = row["seq"]
+            if cursor == completed:
+                if (row["type"] != "turn/completed" or row["scope"].get("turnId") != turn
+                        or row["data"]["status"] != "completed"):
+                    raise ValueError("Missing successful completion")
+                return
+            if row["scope"].get("turnId") != turn:
+                continue
+            if row["type"] == "item/completed" and row["data"]["item"]["type"] == "agentMessage":
+                raise ValueError("Result is not the final agent message")
+
+
 def completed_turn(child, request, accepted, result, completed):
     if not request < accepted < result < completed:
         raise ValueError("Invalid event order")
     dispatch = event(child, request, "client/turn/requested")["data"]
     start = event(child, accepted, "turn/input/accepted")
     message = event(child, result, "item/completed")
-    end = event(child, completed, "turn/completed")
     turn = start["scope"]["turnId"]
     if (not dispatch["requestId"] or dispatch["requestId"] != start["data"]["clientRequestId"]
-            or not turn or turn != message["scope"]["turnId"] or turn != end["scope"]["turnId"]
-            or message["data"]["item"]["type"] != "agentMessage" or end["data"]["status"] != "completed"):
+            or not turn or turn != message["scope"]["turnId"]
+            or message["data"]["item"]["type"] != "agentMessage"
+            or not message["data"]["item"]["text"].strip()):
         raise ValueError("Result does not match a completed assignment")
+    check_final_message(child, turn, result, completed)
     return dispatch["execution"], dict(requestId=dispatch["requestId"], turnId=turn, resultSeq=result)
 
 
