@@ -47,7 +47,8 @@ def launch_parts(path=PLAN / "assets/series.md"):
     return {"default": quote_after("### Default request"),
             "reviewers": quote_after("**Reviewers only**"),
             "local": quote_after("**Local only**"),
-            "private": quote_after("**Private review**")}
+            "private": quote_after("**Private review**"),
+            "local-private": quote_after("**Local and private**")}
 
 
 def compose(*choices):
@@ -59,7 +60,7 @@ def compose(*choices):
     if "local" in choices:
         execution, review = parts["local"]
     if "private" in choices:
-        review, = parts["private"]
+        review, = parts["local-private" if "local" in choices else "private"]
     return "\n\n".join((execution, review, status))
 
 
@@ -282,9 +283,9 @@ class WorkflowContracts(unittest.TestCase):
         self.assertIn(child, launches[()])
         self.assertIn(reply, launches[("local",)])
         # The documented local-plus-private edit must target text that exists.
-        local_review = launch_parts()["local"][1]
-        self.assertIn("Once published", local_review)
-        self.assertTrue(local_review.rstrip().endswith("reserved."))
+        local_private, = launch_parts()["local-private"]
+        self.assertIn("Return repairs to the same reviewer", local_private)
+        self.assertNotIn("bb reviewer", local_private)
 
     def test_pr_is_the_review_record(self):
         launch = compose()
@@ -378,7 +379,8 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(handoff, "preReviewComplete", "workersSettled", "mergeRequirementsMet")
         self.require_rule(handoff, "expectedChecks", "missing checks", "noChecksReason")
         self.require_rule(handoff, "excludedChecks", "verified reason", "never exclude an applicable check")
-        self.require_rule(handoff, "promotionOnly", "invite", "no exception permits a failure")
+        self.require_rule(handoff, "promotionOnly", "only `invite` permits pending checks triggered exclusively by promotion",
+                          "no exception permits a failure")
         self.require_rule(DELIVER / "assets/state.md", "status authority", "owner holds", "readback")
 
     def test_merge_and_advancement(self):

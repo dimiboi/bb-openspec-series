@@ -60,7 +60,7 @@ Deferring a requirement preserves its phase unless the owner explicitly changes 
 
 Design one failure case and one working control per risky boundary. Ask what could pass CI yet break the contract, where permissions or environment limits matter and whether one cause explains several symptoms. Run only authorized read-only probes. If delegated review was requested, give a fresh read-only bb child the draft, constraints and evidence paths, resolve substantiated findings and preserve the original scope. Ask only about consequential open decisions.
 
-Fill [the handoff template](assets/series.md). Compose the launch from its clauses to match the owner's limits, then reread the copied text alone and check that it grants nothing the owner excluded. Record the provenance and limits of existing instructions without turning recommendations into approvals. Keep lifecycle steps distinct from product requirements.
+Fill [the handoff template](assets/series.md). Compose the launch from its paragraphs to match the owner's limits, then reread the copied text alone and check that it grants nothing the owner excluded. Record the provenance and limits of existing instructions without turning recommendations into approvals. Keep lifecycle steps distinct from product requirements.
 
 When the user wants a durable plan and writes are allowed, save it in private thread storage under a unique series directory, preserving older versions. Otherwise return it inline. Provide the path or attachment, revision, open questions and the proposed launch. A future thread must receive the plan contents or a readable copy. Never assume access to another thread's storage. Keep private plans out of commits, PR descriptions and external stores.
 
