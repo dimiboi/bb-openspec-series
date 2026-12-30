@@ -95,6 +95,10 @@ Record the exact owner prompt, changes to the plan, tracker, assignments, artifa
 
 For each change, verify the decision history, current instructions, revised claims and renewed evidence agree. Repeat the post-merge choice with unrelated required CI failing (stay in draft and repair), then with policy requiring T4 before archive (report the mandatory action without a waiver). Repeat removal with unaided discovery still guaranteed and no other proof. Expose that gap and preserve the guarantee.
 
+**Tester or timing.** Repeat “I’ll test before merge” in answer to “Who can run T4?” Record the tester and retain the archive deadline. If the timing remains ambiguous and blocks work, clarify once. Compare with the explicit timing choice above.
+
+**Interrupted archive.** Sync succeeds but the move fails, leaving the change active. The owner removes a discretionary trial represented in the synced delta. Verify the revised scope and reconcile the live canonical spec, including the prior edit. Expect only the outstanding correction, validation and one successful archive move. Repeat with unchanged deltas and expect zero additional spec writes. A lost receipt for a completed move must cause no second move or hook.
+
 **Late decision.** After invitation and archive, move a merge-only trial to after merge. The PR promises the trial before merge. Inject a late result for the prior scope. Reject stale evidence, withdraw once, return to draft before edits, correct the promise, recheck affected proof, renew independent review of the final head and text and invite once after clearance. Never repeat archive. Repeat with only a private tracker change and unchanged claims and verification. Reassess merge eligibility without editing the PR, changing status or repeating review.
 
 ## Review status replays

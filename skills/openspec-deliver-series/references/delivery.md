@@ -39,7 +39,9 @@ At proposal review, map each claim to the simplest repeatable check. Prefer auto
 
 Match the instruction to the checklist item and its authority. Preserve mandatory policy, approvals and agreed product guarantees. If the owner cannot waive the check or a required claim would lose its only proof, keep the affected milestone blocked, explain the remaining obligation and continue independent work. Ask only about an unresolved conflict. For a published PR, first reconcile live state and follow the [handoff rules](handoff.md) before renewed work.
 
-| Instruction for an owner-controlled test | Effect when other requirements allow |
+Read the reply in context. Volunteering to run a test changes the tester and preserves the existing deadline. Move the deadline only when the owner explicitly changes it or chooses that option in a timing question. If ambiguity blocks work, clarify once.
+
+| Timing or scope decision for an owner-controlled test | Effect when other requirements allow |
 | --- | --- |
 | “Defer for now” | Keep the original deadline and blocking effect. |
 | “I’ll test before merge” | Put it on the merge checklist. Invite review when draft work clears. Withhold merge advice until verified. |
@@ -48,7 +50,7 @@ Match the instruction to the checklist item and its authority. Preserve mandator
 
 1. Preserve the prior revision. Record the decision source, item ID, old and new disposition and affected work in the private tracker. On restart or duplicate input, resume unfinished steps only. Ignore superseded instructions. Never count moved or removed work as passed.
 2. Update the working plan and reconcile outstanding assignments before accepting results. Settle affected work, retain only evidence still valid for this candidate and reject stale results for the changed scope. Give workers the revised criteria and timing.
-3. Have the authorized writer reconcile only affected proposal, design, spec, tasks and tests. Retain valid automated coverage. Follow repository policy for changes after archive. Never repeat sync or archive to apply a correction. Refresh affected verification and reassess readiness immediately.
+3. Have the authorized writer reconcile only affected proposal, design, spec, tasks and tests. Retain valid automated coverage. For changes after archive, follow repository policy without repeating completed lifecycle operations. Refresh affected verification and reassess readiness immediately.
 
 ## Implement and verify
 
@@ -61,6 +63,8 @@ At Verify, check the basis and timing of human steps again. Require evidence for
 ## Sync and archive
 
 At the authorized archive point read `openspec instructions archive --change NAME --json`, status and `openspec list --json`. Reconcile tracked task counts with Apply. Require complete artifacts and tasks, verified work and an unambiguous active change. Pin the dated archive destination under the resolved planning home. Check for collisions before sync and immediately before the move.
+
+After an interruption, inspect both the active path and the archive destination before retrying anything. If the change is still active and an authorized decision revised a delta, compare the prior and revised deltas with the live canonical specs. After renewed verification, sync only the outstanding differences under repository policy, accounting for edits already applied. Leave matching files alone. Stop on ambiguous or conflicting changes. Validate before the single archive move and never replay a completed move or hook.
 
 Compare every declared delta with the canonical specs. Record additions, modifications, renames, removals and already-applied changes. For ordinary sync, read the current specs instructions and rules and perform the native `openspec-sync-specs` procedure synchronously within this assignment. Preserve unrelated requirements, scenarios and nested capability paths. Never guess a missing original, silently retire a capability or choose archive without needed sync. Reconcile partial results against disk. If no deltas need sync, leave canonical files alone.
 

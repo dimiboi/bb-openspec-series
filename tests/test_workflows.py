@@ -81,8 +81,11 @@ class WorkflowContracts(unittest.TestCase):
                                ("remove the test", "no follow-up")):
             with self.subTest(choice=choice):
                 self.assertTrue(any(choice in row and effect in row for row in rows))
+        self.require_rule(procedure, "volunteering", "existing deadline", "clarify once")
         self.require_rule(procedure, "duplicate input", "unfinished steps", "never count",
-                          "reject stale results", "never repeat sync or archive")
+                          "reject stale results", "after archive")
+        self.require_rule(procedure, "still active", "live canonical specs", "only the outstanding",
+                          "already applied", "archive move")
         self.require_rule(DELIVER / "assets/state.md", "decision", "checklist ID",
                           "previous and new timing", "evidence to refresh")
         self.require_rule(DELIVER / "references/handoff.md", "tracker-only", "return to draft",
