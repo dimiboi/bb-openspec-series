@@ -1,6 +1,5 @@
 """One private GitHub PR or post-merge CI watch per bb orchestrator."""
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -97,6 +96,26 @@ def review_state(root, number):
     return dict(decision=prs[-1]["reviewDecision"], threads=threads)
 
 
+def description_hash(pr):
+    """Hash the exact REST fields, preserving null, Unicode and whitespace."""
+    title, body = pr["title"], pr["body"]
+    if not isinstance(title, str) or (body is not None and not isinstance(body, str)):
+        raise ValueError("Invalid PR text")
+    return hashlib.sha256(json.dumps([title, body]).encode()).hexdigest()
+
+
+def review_text(stream, check):
+    try:
+        live = description_hash(json.load(stream))
+    except (KeyError, TypeError, ValueError):
+        sys.exit("Cannot read PR text. Reconcile before continuing.")
+    if check is not None:
+        expected, reviewed = check
+        if expected != reviewed or reviewed != live:
+            sys.exit("Fresh review required. Do not promote or hand off.")
+    print(live)
+
+
 def snapshot(url):
     root, number = identity(url)
     pr = f"{root}/pulls/{number}"
@@ -110,6 +129,8 @@ def snapshot(url):
                   conflict=None if data.get("mergeable") is None else not data["mergeable"])
     if result["state"] != "open" or result["merged"]:
         return result
+    # The reviewer checks the published claims as well as the diff.
+    result["descriptionHash"] = description_hash(data)
     result["ci"] = ci_snapshot(root, result["head"])
     result["review"] = review_state(root, number)
     for name, endpoint in (("reviews", pr + "/reviews"), ("inline", pr + "/comments"),
@@ -233,6 +254,8 @@ def listen(baseline, mark, interval=120, attach_timeout=60):
 
 
 def watch(path, thread, project, recover=False):
+    import fcntl  # Only the long-running monitor needs POSIX file locking.
+
     record = json.loads(path.read_text())
     if (thread, project) != (record["thread"], record["project"]):
         raise ValueError("Wrong bb owner")
@@ -333,6 +356,9 @@ if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    review = commands.add_parser("review-text", help="Digest a REST PR JSON response from stdin")
+    review.add_argument("--check", nargs=2, metavar=("EXPECTED", "REVIEWED"),
+                        help="Require both digests to match the supplied PR text")
     save = commands.add_parser("capture")
     save.add_argument("url")
     save.add_argument("head")
@@ -348,7 +374,9 @@ if __name__ == "__main__":
     run.add_argument("--recover", action="store_true", help="Reserve and renew a delayed bb wake")
     args = parser.parse_args()
     try:
-        if args.action == "capture":
+        if args.action == "review-text":
+            review_text(sys.stdin, args.check)
+        elif args.action == "capture":
             print(json.dumps(capture(args.url, args.head, args.base, args.generation,
                                      args.base_ci, args.pending)))
         else:

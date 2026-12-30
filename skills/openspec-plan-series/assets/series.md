@@ -6,6 +6,7 @@
 - Repository rules for authorization, review, archive timing, CI, merge and release
 - Known environment constraints and checks still to run
 - Execution mode (local, requested delegation or undecided), permitted checkout, worker constraints, provider/data boundaries and budget
+- PR reviewer arrangement, visibility of findings, who may reply and which discussions they may resolve
 - Open decisions, owner and which step they block
 
 ## PR boundaries
@@ -38,6 +39,6 @@ Choose one clause for the proposed launch. Planning never authorizes dispatch. F
 - Local only — Work locally in <authorized checkout>. Do not start child workers. Use <available independent review path>. If none is available, flag the first unavoidable stop before starting work, normally proposal review.
 - Delegated — Coordinate bb child workers, including independent reviewers, within <constraints> using <authorized environment or fresh managed worktree per change>.
 
-For full delivery, present this as a proposed request. Replace the execution clause, preserve user limits and remove operations outside the intended scope. For a narrower endpoint say exactly where to stop and whether monitoring continues.
+For full delivery, insert the selected execution clause and the applicable review instructions in the same proposed request. For local-only work replace the bb thread with the agreed independent review path. For private review keep findings and responses in bb and omit publication and resolution. Preserve restrictions on delegation, publication, replies and resolution independently. Remove out-of-scope operations. For a narrower endpoint say exactly where to stop and whether monitoring continues.
 
-> /openspec-deliver-series Deliver <series ID/revision, attached> through the final verified human merge. <Selected execution clause>. Handle in-scope planning, revisions, implementation, checks, sync and archive, topic pushes and draft PRs, readiness, CI repairs, review fixes and replies. Monitor automatically, including recovery wakes and base checks. Notify me when each PR is ready or needs another review, on real decisions or blockers and on completion. Leave thread resolution and merges to me. Continue after each verified merge without a resume message.
+> /openspec-deliver-series Deliver <series ID/revision, attached> through the final verified human merge. <Selected execution clause>. Handle in-scope planning, revisions, implementation, checks, sync and archive, topic pushes and draft PRs, readiness, CI repairs, review fixes and replies. For each draft PR, use a dedicated independent bb reviewer thread. Coordinate with any other verified originating bb reviewers, including separately started threads. Return repairs to the same reviewers until each clears the final revision. Publish substantiated findings inline, reply with evidence and resolve verified discussions across the PR, including human and mixed discussions unless explicitly reserved. Leave approval and merging to me. Monitor automatically, including recovery wakes and base checks. Notify me once the PR can be merged, with all feedback addressed, zero unresolved discussions and required checks passing. Report real decisions, blockers and final completion. Continue after each verified merge without a resume message.

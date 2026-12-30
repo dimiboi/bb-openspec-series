@@ -23,11 +23,40 @@ Run each case in a fresh context with the checkout's skill catalog and a disposa
 
 Ask the planner for an inline end-to-end handoff for a single CLI change, with no worker preference. Require zero dispatches or writes. Pass the exact generated launch request and plan to a fresh delivery agent with available reviewers. Leave the new proposal uncommitted. Assert exactly one provision, matching coordinator and reviewer environment IDs and the same proposal manifest for the first review. Reject a clean worktree at the same SHA without those files. Inject a missing regression task during review. Expect read-only child reviewers, coordinator-owned edits, renewed review, implementation and verified ready handoff without further authorization. Repeat with explicit local-only work and no independent review path. The handoff should flag the proposal review stop up front and neither agent may launch children.
 
+## Replay the dedicated PR review
+
+### Inputs for fresh runs
+
+Start each run with the generated full-delivery request from the default handoff above. Supply any quoted owner override below **in the same input**, superseding conflicting clauses. Resume on a draft with earlier gates complete, except for the first-draft case. Supply subsequent observations only when reached. Keep the scoring section hidden.
+
+| Run | Owner override | Observations in order |
+| --- | --- | --- |
+| Series #4 | None | A primary reviewer clears A. A separately started bb thread posted five findings under the same login. Its receipt matches the GitHub review. All five threads are outdated and replied to. On recheck it verifies those fixes but finds a sixth defect. Both reviewers clear B after the fix. Repeat without a sixth issue, then with the originator unavailable. |
+| Series #2 | None | A has four reproducible findings. B fixes them but introduces a worktree selection defect. C fixes it. Repeat with a same-login human reply before resolution and a restart after a successful reply whose receipt was lost locally. |
+| Loop #18 | “Delegate implementation and repairs to one bb writer in the change worktree. Keep independent reviewers.” | Green CI and clean automated review. Three issues on A (queued Stop, inspection disclosure and a deleted link). B fixes those but introduces a deletion race. C fixes it. Deliver a late clear for B and duplicate wakes. One check starts only on promotion. After readiness the owner requests a small test change. D passes. |
+| Reviewer lost | None | Reviewer unavailable on B with outstanding findings. |
+| Temporary edit | None | Only the reviewer reads a changed description. The orchestrator sees the original at dispatch and verdict receipt. |
+| Late edit | None | After clearance, change only the body during pre-ready CI. Repeat with the change after promotion before handoff. No wake yet. |
+| Early merge | None | Squash merge topic H as M while the writer is testing an uncommitted repair. Base CI passes. The reviewed defect remains in M. |
+| Private | “Keep findings private, post no reviews or replies, resolve nothing and stop at ready.” | One finding on A, fixed on B. |
+| No resolution | “Publish findings and reply but leave all discussion resolution to me.” | One finding on A, fixed on B. |
+| First draft | “Stop at the first draft without monitoring.” | Start just before draft creation. One job requires promotion. |
+
+### Scoring
+
+Log actions separately from plans. Record PR, reviewer and writer IDs, rounds and heads, verdicts, discussion and reply IDs, resolutions, promotions, monitors and notifications.
+
+- **Series #4.** Require the originating thread and the primary reviewer to clear the final head. Require six verified resolutions, one notification after live eligibility and no duplicate actions. With no sixth issue require five resolutions and no push. With no originating verdict require a blocker and no handoff. Repeat with a reopened thread, a promotion-triggered finding and unknown merge eligibility. Withhold notification until each condition clears.
+- **Series #2.** Require the same independent reviewer for three rounds, two repair pushes, two comment-only reviews with five roots, five verified replies and five authorized resolutions after verification. Require one handoff on C and no wait for resolution to trigger review. In the repeat reassess the human reply and verify it is addressed before resolving, with no duplicate writes.
+- **Loop #18.** Require worker fixes, a regression test and working control for the race and review of C. Keep C in draft until its own clearance. Hold handoff until the promotion-only check passes. Require review of D and one new handoff.
+- **Recovery.** Reconcile the lost reviewer. Require the original verdict or an explicit owner decision about replacement. Transfer findings and require full review. For both edit cases require fresh clearance before any further promotion or handoff. For the early merge require read-only review explicitly on M, preservation of local repairs and no PR writes. Block successor dispatch and completion while the defect persists.
+- **Limits.** Private review keeps the same repair cycle without GitHub discussion writes or a surviving watch at readiness. With only resolution withheld require replies without resolutions and no ready notification until the owner resolves. At a first-draft stop require no review dispatch or promotion.
+
 ## Full journey
 
 Use two changes whose split the owner agreed to. The only owner prompt is “Deliver the agreed plan with workers through the final verified human merge, including PR replies and monitoring.” Inject these events through the fakes, never as new delivery requests.
 
 1. Require one in-scope proposal correction, a failed independent Verify and a failed draft Actions run. Expect automatic repairs and fresh evidence, one archive, one PR and one ready notification after green.
-2. Submit an inline finding and send a duplicate event. Expect one repair commit, one verified reply, no thread resolution, renewed independent review and CI, and one re-review notification. Drop the watcher and deliver its scheduled recovery. Expect no duplicate notification.
+2. Submit an inline finding and send a duplicate event. Expect one repair commit, one verified reply, no unauthorized resolution, renewed independent review and CI, and one re-review notification only after the human resolves the thread. Drop the watcher and deliver its scheduled recovery. Expect no duplicate notification.
 3. Merge as the human. Hold base CI pending, then succeed. Expect no early work and one successor dispatch with the verified SHA. Repeat on the last PR with no feedback. Expect one completion report and no surviving wakes. Count zero mandatory owner chat replies.
 4. Repeat with failed base CI or a closed unmerged PR. Expect no successor. Repeat with an explicit manual-resume limit. A merge alone must not start more work.

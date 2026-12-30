@@ -32,6 +32,30 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(DELIVER / "SKILL.md", "reviewers only", "coordinator writes",
                           "before starting work")
 
+    def test_default_review_permissions_in_launch_block(self):
+        # The owner sends just the launch block. Surrounding guidance grants nothing.
+        template = (PLAN / "assets/series.md").read_text()
+        launch = template.split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("dedicated independent bb reviewer thread", launch)
+        self.assertIn("same reviewer", launch)
+        self.assertIn("originating bb reviewers", launch)
+        self.assertIn("resolve verified discussions across the PR", launch)
+        self.assertIn("human and mixed discussions unless explicitly reserved", launch)
+        self.assertIn("zero unresolved discussions", launch)
+        self.assertIn("Leave approval and merging to me", launch)
+
+    def test_final_review_gate(self):
+        handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "same reviewer", "never wait for discussion resolution",
+                          "whole PR")
+        self.require_rule(handoff, "matching publication receipts", "mixed or human",
+                          "never by login")
+        self.require_rule(handoff, "clear final reviewer verdict", "current head", "pre-ready")
+        self.require_rule(DELIVER / "references/workers.md", "independent of the writer",
+                          "implementation verifier", "same settled reviewer")
+        self.require_rule(DELIVER / "assets/state.md", "reviewer ID", "per round",
+                          "fix SHA", "discussion IDs")
+
     def test_base_policy_change(self):
         self.require_rule(DELIVER / "references/handoff.md", "base SHA", "merge eligibility",
                           "branch policy", "affected CI", "renew independent review")
@@ -65,6 +89,8 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(handoff, "draft-only", "do not mark ready")
         self.require_rule(handoff, "readiness authority", "ready_for_review", "after promotion")
         self.require_rule(handoff, "human merge only after all required checks")
+        self.require_rule(handoff, "immediately before promotion", "review-text --check",
+                          "immediately before handoff")
 
     def test_merge_and_advancement(self):
         skill = DELIVER / "SKILL.md"
@@ -72,6 +98,10 @@ class WorkflowContracts(unittest.TestCase):
                           "bypass protection or push to the base branch")
         self.require_rule(skill, "required human merge", "post-merge checks passed", "last change")
         handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "human merge", "clear verdict", "read-only independent review",
+                          "hold the successor or completion")
+        self.require_rule(DELIVER / "references/workers.md", "landed commit M",
+                          "dirty checkout", "clean snapshot", "verdict explicitly on M")
         self.require_rule(handoff, "base checks are pending", "merged SHA", "never rearm a closed PR")
         self.require_rule(handoff, "exact SHA", "re-read checks after arming", "manual checkpoint")
 

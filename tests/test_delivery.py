@@ -1,4 +1,5 @@
 """Offline GitHub and bb boundaries of a delivery. Never contact either service."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -79,7 +80,7 @@ class Checks(unittest.TestCase):
         def read(base_sha, eligibility):
             pr = dict(html_url=URL, head=dict(sha=HEAD, ref="feature"),
                       base=dict(ref="main", sha=base_sha), mergeable_state=eligibility,
-                      state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
+                      state="open", merged=False, draft=False, auto_merge=None, mergeable=True, title="Example", body=None)
             return [pr, [], [], [], [], [], []]
         with patch.object(watch, "api", side_effect=read("b"*40, "clean")):
             before = watch.snapshot(URL)
@@ -88,6 +89,58 @@ class Checks(unittest.TestCase):
             with self.subTest(sha=sha, state=state), patch.object(
                     watch, "api", side_effect=read(sha*40, state)):
                 self.assertEqual(watch.changed(before), expected)
+
+    @patch.object(watch, "review_state", return_value={})
+    def test_draft_review_changes_on_same_head(self, review):
+        pr = dict(html_url=URL, head=dict(sha=HEAD, ref="feature"),
+                  base=dict(ref="main", sha="d"*40), state="open", merged=False,
+                  draft=True, auto_merge=None, mergeable=True, title="Private title", body=None)
+        finding = dict(id=1, body="Review finding", user=dict(login="shared"))
+        reply = dict(finding, id=2, in_reply_to_id=1)
+
+        def responses(comments, **changes):
+            return [dict(pr, **changes), [], [], [], [], comments, []]
+
+        with patch.object(watch, "api", side_effect=responses([finding])):
+            before = watch.snapshot(URL)
+        self.assertEqual(before["descriptionHash"],
+                         hashlib.sha256(b'["Private title", null]').hexdigest())
+        self.assertNotIn("Private title", json.dumps(before))
+        before["deadline"] = watch.time.time() + 100
+        for comments, changes in (([finding], {}), ([finding, reply], {}),
+                                  ([finding], {"title": "Changed"}),
+                                  ([finding], {"body": "Changed scope"})):
+            with self.subTest(changes=changes, count=len(comments)), patch.object(
+                    watch, "api", side_effect=responses(comments, **changes)):
+                self.assertEqual(watch.changed(before), bool(changes) or len(comments) > 1)
+
+    def test_review_text_gate(self):
+        def run(pr, *args):
+            return subprocess.run([sys.executable, watch.__file__, "review-text", *args],
+                                  input=json.dumps(pr), capture_output=True, text=True)
+
+        original = dict(title="Café", body=None)
+        edited = dict(original, body="Changed scope\n")
+        expected = run(original).stdout.strip()
+        temporary = run(edited).stdout.strip()
+        self.assertEqual(expected, hashlib.sha256(b'["Caf\\u00e9", null]').hexdigest())
+        self.assertRegex(temporary, r"^[a-f0-9]{64}$")
+        # A/B/A: reviewer read a temporary edit. A/A/B: edit after clearance.
+        for reviewed, live in ((temporary, original), (expected, edited), ("", original)):
+            with self.subTest(reviewed=reviewed, live=live):
+                result = run(live, "--check", expected, reviewed)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Fresh review required", result.stderr)
+                self.assertNotIn("Changed scope", result.stderr)
+        self.assertNotEqual(run(dict(title="Café"), "--check", expected, expected).returncode, 0)
+        # Manual text checks must also work without the POSIX monitor lock.
+        control = subprocess.run(
+            [sys.executable, "-c", "import runpy, sys; sys.modules['fcntl'] = None; "
+             "sys.argv.pop(0); runpy.run_path(sys.argv[0], run_name='__main__')",
+             watch.__file__, "review-text", "--check", expected, expected],
+            input=json.dumps(original), capture_output=True, text=True)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        self.assertEqual(control.stdout.strip(), expected)
 
     def test_thread_resolution_without_comment(self):
         def page(i, resolved):
@@ -106,7 +159,7 @@ class Checks(unittest.TestCase):
     @patch.object(watch, "review_state", return_value={})
     def test_comment_edit_with_unchanged_metadata(self, review):
         pr = dict(html_url=URL, head=dict(sha=HEAD, ref="feature"), base=dict(ref="main", sha="d"*40),
-                  state="open", merged=False, draft=False, auto_merge=None, mergeable=True)
+                  state="open", merged=False, draft=False, auto_merge=None, mergeable=True, title="Example", body=None)
         for index in (1, 2):
             def capture(body):
                 pages = [[], [], []]
