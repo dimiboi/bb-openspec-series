@@ -50,14 +50,49 @@ def inspect(url):
     return live
 
 
-def blockers(live, evidence):
+def publication_blockers(live, evidence, required):
+    mode = evidence.get("reviewMode")
+    if mode == "private":
+        reason = evidence.get("privateReason")
+        if not isinstance(reason, str) or not reason.strip():
+            yield "Missing authority for private review"
+        return
+    if mode != "pr":
+        yield "Missing or invalid review mode"
+        return
+
+    # The caller ties each review to the actual worker receipt. Shared GitHub
+    # accounts and matching headers cannot establish reviewer identity.
+    reviews = {row[0]: row for row in live["reviews"]}
+    used = set()
+    for reviewer in required:
+        verdict = evidence.get("verdicts", {}).get(reviewer, {})
+        review_id = verdict.get("reviewId")
+        row = reviews.get(review_id) if type(review_id) is int else None
+        if (not row or review_id in used or row[2] != "COMMENTED"
+                or row[3] != verdict.get("reviewBodyHash") or row[4] != live["head"]
+                or row[5] != [evidence.get("round"), live["candidate"]]):
+            yield "Missing or stale published clearance: " + reviewer
+        else:
+            used.add(review_id)
+
+
+def blockers(live, evidence, *, pre_ready=False):
     """The coordinator supplies verified results, policy and CI assessments."""
-    if live["draft"]:
-        yield "Draft"
-    if live["eligibility"] != "clean" or live["conflict"] is not False:
-        yield "Merge eligibility: " + str(live["eligibility"])
-    if live["review"]["decision"] not in (None, "APPROVED"):
-        yield "Review decision: " + live["review"]["decision"]
+    if pre_ready:
+        if live["draft"] is not True:
+            yield "Expected a draft"
+        if live["conflict"] is not False:
+            yield "Conflicting or unknown mergeability"
+    else:
+        if live["draft"] is not False:
+            yield "Draft"
+        if live["eligibility"] != "clean" or live["conflict"] is not False:
+            yield "Merge eligibility: " + str(live["eligibility"])
+    # Promotion can be what requests a required human review.
+    decision = live["review"]["decision"]
+    if decision not in (None, "APPROVED") and not (pre_ready and decision == "REVIEW_REQUIRED"):
+        yield "Review decision: " + str(decision)
     for thread, resolved, _ in live["review"]["threads"]:
         if resolved is not True:
             yield "Unresolved: " + thread
@@ -67,6 +102,7 @@ def blockers(live, evidence):
     if not isinstance(required, list) or not required:
         yield "Missing reviewer roster"
     else:
+        yield from publication_blockers(live, evidence, required)
         for reviewer in required:
             verdict = evidence.get("verdicts", {}).get(reviewer, {})
             if (not reviewer or verdict.get("candidate") != live["candidate"]
@@ -159,11 +195,11 @@ def resolve(url, snapshot, thread, reply):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("inspect", "ready", "resolve"):
+    for name in ("inspect", "pre-ready", "ready", "resolve"):
         cmd = commands.add_parser(name)
         cmd.add_argument("url")
         if name != "inspect":
-            cmd.add_argument("file", type=Path, help="Private evidence for ready, prior inspection for resolve")
+            cmd.add_argument("file", type=Path, help="Private evidence for pre-ready or ready, prior inspection for resolve")
         if name == "resolve":
             cmd.add_argument("--thread", required=True)
             cmd.add_argument("--reply", type=int, required=True)
@@ -175,10 +211,10 @@ def main():
     if args.action == "resolve":
         print(resolve(args.url, record, args.thread, args.reply))
         return
-    reasons = list(blockers(inspect(args.url), record))
+    reasons = list(blockers(inspect(args.url), record, pre_ready=args.action == "pre-ready"))
     if reasons:
         sys.exit("\n".join(reasons))
-    print("Merge-ready checks passed")
+    print("Pre-ready checks passed" if args.action == "pre-ready" else "Merge-ready checks passed")
 
 
 if __name__ == "__main__":

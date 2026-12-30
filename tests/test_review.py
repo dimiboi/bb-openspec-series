@@ -36,10 +36,71 @@ class Review(unittest.TestCase):
         live = review.inspect(URL)
         roster = ["primary", "originator"]
         return dict(requiredReviewers=roster, candidate=live["candidate"], round="R1",
+                    reviewMode="private", privateReason="Owner requested private review",
                     verdicts={r: dict(receipt=r+"1", candidate=live["candidate"],
                                       round="R1", verdict="clear") for r in roster},
                     reviewWorkComplete=True, passedChecks=live["checks"],
                     addressedFeedback=live["feedback"])
+
+    def test_published_clearance_for_each_reviewer(self):
+        self.live["review"]["threads"] = []
+        record = self.evidence()
+        record.update(reviewMode="pr")
+        record.pop("privateReason")
+        body = f"Agent review R1 · clear\r\n<!-- bb-candidate: {record['candidate']} -->\r\nChecks passed."
+        def published(i, text=body, head=HEAD, state="COMMENTED"):
+            return watch.review_row(dict(id=i, body=text, commit_id=head, state=state))
+
+        for i, reviewer in enumerate(record["requiredReviewers"], 1):
+            record["verdicts"][reviewer].update(reviewId=i, reviewBodyHash=review.digest_body(body))
+
+        def assess(rows, draft=False):
+            self.live["reviews"] = rows
+            self.live["draft"] = self.pr["draft"] = draft
+            live = review.inspect(URL)
+            # Even acknowledging a changed feedback digest cannot restore stale clearance.
+            record["addressedFeedback"] = live["feedback"]
+            return list(review.blockers(live, record, pre_ready=draft))
+
+        for draft in (True, False):
+            self.assertEqual(assess([published(1), published(2)], draft), [])
+            for invalid in ([], [published(1)], [published(2, head=BASE)],
+                            [published(2, state="DISMISSED")], [published(2, text=body + " edited")]):
+                self.assertIn("Missing or stale published clearance: originator",
+                              assess([published(1), *invalid], draft))
+        for text in (body.replace("clear", "blocked"), body.replace("R1", "R2"),
+                     body.replace(record["candidate"], "c" * 64), "Looks fine"):
+            record["verdicts"]["originator"]["reviewBodyHash"] = review.digest_body(text)
+            self.assertTrue(assess([published(1), published(2, text=text)]))
+        record["verdicts"]["originator"].update(reviewId=1, reviewBodyHash=review.digest_body(body))
+        self.assertTrue(assess([published(1)]))
+
+    def test_pending_human_review_only_blocks_merge_handoff(self):
+        self.live["review"]["threads"] = []
+        record = self.evidence()
+        body = f"Agent review R1 · clear\n<!-- bb-candidate: {record['candidate']} -->\nChecks passed."
+        record.update(reviewMode="pr", requiredReviewers=["primary"])
+        record.pop("privateReason")
+        record["verdicts"]["primary"].update(reviewId=7, reviewBodyHash=review.digest_body(body))
+        self.live["reviews"] = [watch.review_row(dict(id=7, body=body, commit_id=HEAD, state="COMMENTED"))]
+        for decision in ("REVIEW_REQUIRED", "CHANGES_REQUESTED", "UNKNOWN"):
+            for draft in (True, False):
+                with self.subTest(decision=decision, draft=draft):
+                    self.live["draft"] = self.pr["draft"] = draft
+                    self.live["review"]["decision"] = decision
+                    live = review.inspect(URL)
+                    record["addressedFeedback"] = live["feedback"]
+                    expected = [] if draft and decision == "REVIEW_REQUIRED" else ["Review decision: " + decision]
+                    self.assertEqual(list(review.blockers(live, record, pre_ready=draft)), expected)
+
+    def test_private_mode_must_be_explicit(self):
+        self.live["review"]["threads"] = []
+        record = self.evidence()
+        live = review.inspect(URL)
+        self.assertEqual(list(review.blockers(live, record)), [])
+        self.assertTrue(list(review.blockers(live, record, pre_ready=True)))
+        for override in (dict(reviewMode=None), dict(privateReason=" "), dict(reviewMode="pr")):
+            self.assertTrue(list(review.blockers(live, dict(record, **override))))
 
     @patch.object(review, "discussion", return_value=(False, []))
     def test_six_findings_two_reviewers(self, discussion):

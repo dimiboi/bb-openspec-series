@@ -116,6 +116,16 @@ def review_text(stream, check):
     print(live)
 
 
+def review_row(item):
+    """Keep enough information to verify a published clearance without storing prose."""
+    body = item.get("body") or ""
+    clear = re.match(r"Agent review ([A-Za-z0-9_-]+) · clear\r?\n"
+                     r"<!-- bb-candidate: ([a-f0-9]{64}) -->(?:\r?\n|$)", body)
+    return [item["id"], item.get("updated_at"), item.get("state"),
+            hashlib.sha256(body.encode()).hexdigest(), item.get("commit_id"),
+            list(clear.groups()) if clear else None]
+
+
 def snapshot(url):
     root, number = identity(url)
     pr = f"{root}/pulls/{number}"
@@ -137,6 +147,9 @@ def snapshot(url):
                            ("comments", f"{root}/issues/{number}/comments")):
         rows = []
         for item in api(endpoint + "?per_page=100", pages=True):
+            if name == "reviews":
+                rows.append(review_row(item))
+                continue
             row = [item["id"], item.get("updated_at"), item.get("state")]
             # Edits may share timestamps or lack updated_at. Never persist the text.
             row.append(hashlib.sha256((item.get("body") or "").encode()).hexdigest())

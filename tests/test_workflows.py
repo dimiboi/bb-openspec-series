@@ -25,17 +25,68 @@ class WorkflowContracts(unittest.TestCase):
 
     def test_handoff_has_independent_review_path(self):
         template = PLAN / "assets/series.md"
-        self.require_rule(template, "no execution mode specified", "default review request")
-        self.require_rule(template, "Default", "bounded read-only bb child reviewers",
-                          "independent plan review", "final review")
-        self.require_rule(template, "Local only", "first unavoidable stop")
-        self.require_rule(DELIVER / "SKILL.md", "reviewers only", "coordinator writes",
-                          "before starting work")
+        self.require_rule(template, "no execution mode specified", "default request",
+                          "replace the entire execution clause")
+        self.require_rule(template, "Reviewers only", "coordinator as writer",
+                          "independent bb child reviewers with read-only checkout access")
+        self.require_rule(template, "Local only", "first unavoidable stop",
+                          "remove all later bb reviewer dispatch")
+        skill = DELIVER / "SKILL.md"
+        self.require_rule(skill, "reviewers only", "coordinator writes", "only the requested")
+        self.require_rule(skill, "no delegation grant", "start no workers", "before starting work")
+        self.require_rule(skill, "bare delivery request", "no delegation rights")
+
+    def test_model_selection_is_discretionary(self):
+        workers = DELIVER / "references/workers.md"
+        self.require_rule(workers, "orchestrator chooses", "explicit pins", "efficient models",
+                          "do not research pricing or calculate costs")
+        self.require_rule(workers, "optional suggestions", "roles.py", "advisory",
+                          '--environment "$env_id"')
+        self.require_rule(workers, "before dispatch", "worker's actual environment",
+                          '--environment "$env_id"', "withhold the assignment", "required model or effort")
+        self.require_rule(workers, "child provisions", "independent of the checkout",
+                          "verify its catalog before releasing")
+        self.require_rule(DELIVER / "SKILL.md", "roles.py", "helper is optional",
+                          "verify provider support and capacity")
+        for path in (PLAN / "assets/series.md", SKILLS.parent / "README.md"):
+            launch = path.read_text().split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
+            self.assertIn("Use your judgment to choose the model and reasoning effort", launch)
+            self.assertNotRegex(launch.lower(), r"expensive|cheap|pric[ei]|cost|roles[.]py")
+
+    def test_assignment_ownership_and_recovery(self):
+        skill = DELIVER / "SKILL.md"
+        self.require_rule(skill, "bb child workers requested", "one reusable bb writer",
+                          "never substitute native subagents", "publication")
+        self.require_rule(skill, "mode change", "settle", "preserve", "unassigned")
+        workers = DELIVER / "references/workers.md"
+        self.require_rule(workers, "queued child", "capacity blocker", "never raise limits")
+        self.require_rule(workers, "dispatch intent", "native subagent", "may not delegate")
+        self.require_rule(workers, "read-only setup brief", "every child", "include no task")
+        self.require_rule(workers, "enforced read-only", "isolation", "before dispatch",
+                          "permission mode", "every follow-up")
+        self.require_rule(workers, "request ID", "turn ID", "withhold work", "next-turn defaults")
+        self.require_rule(workers, "thread.parentThreadId", "executionOptions", "next turn")
+        self.require_rule(workers, "uncertain response", "--include-hidden", "--include-archived",
+                          "before retrying", "outside the expected parent", "queued or uncertain assignment")
+        self.require_rule(DELIVER / "references/delivery.md", "same writer", "pause checkout writes",
+                          "distinct bb threads with read-only checkout access", "rechecks to the same reviewer")
+        self.require_rule(DELIVER / "references/handoff.md", "sole publisher", "exclusive Git",
+                          "same writer before any repair")
+        self.require_rule(DELIVER / "assets/state.md", "execution mode", "parent and child IDs",
+                          "model selection reason", "result receipt", "settlement")
 
     def test_default_review_permissions_in_launch_block(self):
         # The owner sends just the launch block. Surrounding guidance grants nothing.
         template = (PLAN / "assets/series.md").read_text()
         launch = template.split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
+        for phrase in ("Act as the orchestrator", "I request bb child threads",
+                       "current provider", "one reusable writer per change",
+                       "separate reviewers for proposal review, implementation verification",
+                       "model and reasoning effort", "Return repairs to the writer",
+                       "publication and monitoring with the parent",
+                       "Do not substitute native subagents or allow further delegation"):
+            self.assertIn(phrase, launch)
+        self.assertNotIn("<Selected execution clause>", launch)
         self.assertIn("dedicated independent bb reviewer thread", launch)
         self.assertIn("same reviewer", launch)
         self.assertIn("originating bb reviewers", launch)
@@ -43,6 +94,35 @@ class WorkflowContracts(unittest.TestCase):
         self.assertIn("human and mixed discussions unless explicitly reserved", launch)
         self.assertIn("zero unresolved discussions", launch)
         self.assertIn("Leave approval and merging to me", launch)
+
+    def test_pr_is_the_review_record(self):
+        for path in (PLAN / "assets/series.md", SKILLS.parent / "README.md"):
+            launch = path.read_text().split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
+            for phrase in ("Keep proposal and Verify reviews private", "PR as the source of truth",
+                           "each assigned PR reviewer to post one comment-only GitHub review per round",
+                           "new findings inline", "a verdict even when clear", "parent reply with evidence"):
+                self.assertIn(phrase, launch)
+        workers = DELIVER / "references/workers.md"
+        self.require_rule(workers, "start each round from the live PR", "resolved and outdated",
+                          "full paginated conversation")
+        self.require_rule(workers, "checkout read-only", "submit one GitHub COMMENT review",
+                          "never approve", "in private mode make no external comments")
+        handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "reviewer posts directly", "never silently switch modes")
+        self.require_rule(handoff, "timeout", "reconcile the paginated PR history", "receipts")
+        self.require_rule(handoff, "reviewMode", "reviewId", "reviewBodyHash", "privateReason")
+
+    def test_private_recheck_can_recover_after_compaction(self):
+        workers = DELIVER / "references/workers.md"
+        self.require_rule(workers, "private mode", "compaction", "authorized replacement",
+                          "private tracker", "receipts", "reproductions", "fix SHAs",
+                          "no GitHub discussion writes")
+        self.require_rule(workers, "in private mode", "prior private findings", "live PR",
+                          "missing evidence", "blocked")
+        self.require_rule(DELIVER / "assets/state.md", "private recheck", "reproduction",
+                          "original receipt", "fix SHA")
+        self.require_rule(workers, "multiple accepted inputs", "manual reconciliation",
+                          "never credit")
 
     def test_final_review_gate(self):
         handoff = DELIVER / "references/handoff.md"

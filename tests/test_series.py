@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,15 @@ class Package(unittest.TestCase):
         for link in re.findall(r"\]\(([^)]+)\)", (repo / "README.md").read_text()):
             if not link.startswith(("https://", "#")):
                 self.assertTrue((repo / link).exists(), link)
+
+    def test_worker_verification_without_role_suggestions(self):
+        scripts = ROOT / "openspec-deliver-series/scripts"
+        with tempfile.TemporaryDirectory() as folder:
+            for path in scripts.glob("*.py"):
+                if path.name != "roles.py":
+                    shutil.copy(path, folder)
+            subprocess.run([sys.executable, "-B", "-E", "-S", "worker.py", "--help"],
+                           cwd=folder, check=True, stdout=subprocess.DEVNULL)
 
     def test_contract(self):
         for name in ("openspec-plan-series", "openspec-deliver-series"):
@@ -62,6 +72,50 @@ class Models(unittest.TestCase):
         self.assertNotIn("reasoningLevel", roles.recommend(self.pool, "routine"))
         self.assertEqual(roles.recommend(self.pool, "technical")["reasoningLevel"], "high")
         self.assertEqual(roles.recommend(self.pool, "escalation")["model"], "big")
+
+    def test_catalog_advice_follows_provider_and_capabilities(self):
+        for provider in ("codex", "claude"):
+            with self.subTest(provider=provider):
+                info = {"thread": {"providerId": provider}}
+                catalog = [dict(m, id=provider + "-" + m["id"]) for m in self.pool]
+                catalog.append({"id": "chat", "description": "Fast for quick answers"})
+                with patch.object(roles, "bb", side_effect=[
+                        info, [{"id": provider, "available": True}], catalog, {"globalLimit": 2}]):
+                    result = roles.discover("target")
+                self.assertEqual(result["provider"], provider)
+                self.assertEqual(result["roles"]["technical"]["model"], provider + "-dev")
+                self.assertEqual(result["roles"]["escalation"]["model"], provider + "-big")
+                self.assertNotIn("pricing", result)
+
+    def test_price_language_does_not_establish_capability(self):
+        for description in ("Cheap and affordable", "Cost-efficient pricing", "Cost efficient"):
+            with self.subTest(description=description):
+                priced = {"id": "other", "description": description}
+                self.assertIn("decision", roles.recommend([priced], "routine"))
+                catalog = [priced, {"id": "dev", "description": "Coding"}]
+                self.assertEqual(roles.recommend(catalog, "routine")["model"], "dev")
+
+    def test_discovery_uses_the_worker_directory_even_on_the_same_host(self):
+        info = {"thread": {"providerId": "only"},
+                "environment": {"id": "parent", "hostId": "shared"}}
+
+        def catalog(*args):
+            if args[:2] == ("thread", "show"):
+                return info
+            if args[:2] == ("provider", "list"):
+                return [{"id": "only", "available": True}]
+            if args[:2] == ("provider", "models"):
+                env = args[args.index("--environment") + 1]
+                return {"parent": self.pool, "worker": [dict(self.pool[1], supportedReasoningEfforts=[])],
+                        "other": [self.pool[0]]}[env]
+            self.assertEqual(args, ("concurrency-limit", "status"))
+            return {"globalLimit": 2}
+
+        with patch.object(roles, "bb", side_effect=catalog):
+            self.assertEqual(roles.discover("parent", pin="dev")["roles"]["technical"]["reasoningLevel"], "high")
+            self.assertNotIn("reasoningLevel", roles.discover("worker", pin="dev")["roles"]["technical"])
+            with self.assertRaisesRegex(ValueError, "Selected model unavailable"):
+                roles.discover("other", pin="dev")
 
     def test_sparse(self):
         self.assertIn("decision", roles.recommend([{"id": "a"}], "routine"))
