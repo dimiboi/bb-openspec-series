@@ -1,5 +1,6 @@
 """Replay the published assignment table against fake bb records and GitHub state."""
 from pathlib import Path
+import re
 import shlex
 import sys
 import unittest
@@ -10,6 +11,13 @@ sys.path.insert(0, str(SKILL / "scripts"))
 import review
 import worker
 import watch
+
+
+def command(markdown, *prefix):
+    blocks = re.findall(r"^```sh\n(.*?)^```", markdown, re.M | re.S)
+    commands = [shlex.split(block.replace("\\\n", " ")) for block in blocks]
+    match, = [args for args in commands if args[:len(prefix)] == list(prefix)]
+    return match
 
 
 class Workers(unittest.TestCase):
@@ -141,25 +149,29 @@ class Workers(unittest.TestCase):
 
     def test_default_handoff(self):
         workers = (SKILL / "references/workers.md").read_text()
-        spawn = workers.split("```sh\n", 1)[1].split("\n```", 1)[0]
-        flags = shlex.split(spawn.replace("\\\n", " "))
-        self.assertEqual(flags[:3], ["bb", "thread", "spawn"])
+        flags = command(workers, "bb", "thread", "spawn")
         self.assertIn("--parent-self", flags)
         for option, value in (("--parent-notifications", "auto"), ("--environment", "$env_id"),
                               ("--provider", "$provider"), ("--model", "$model"),
                               ("--permission-mode", "$permission"), ("--prompt-file", "$setup")):
             self.assertEqual(flags[flags.index(option) + 1], value)
 
-        followup = workers.split("```sh\n")[3].split("\n```", 1)[0]
-        self.assertIn('bb thread tell "$child" --mode queue --message-file "$brief"', followup)
-        self.assertIn('--permission-mode "$permission"', followup)
+        followup = command(workers, "bb", "thread", "tell")
+        self.assertEqual(followup[3], "$child")
+        for option, value in (("--mode", "queue"), ("--message-file", "$brief"),
+                              ("--permission-mode", "$permission"), ("--model", "$model")):
+            self.assertEqual(followup[followup.index(option) + 1], value)
+        self.assertEqual(command("```sh\necho example\n```\n" + workers, "bb", "thread", "tell"),
+                         followup)
 
         procedure = (SKILL / "references/delivery.md").read_text()
-        table = procedure.split("| Phase | Child role | Access |\n")[1].split("\n\n")[0]
+        # Identify the role matrix by its first assignment, independent of caption or layout.
+        table, = [block for block in re.findall(r"(?:^\|.*\|[ \t]*$\n?)+", procedure, re.M)
+                  if re.search(r"^\|\s*Prepare\s*\|", block, re.M)]
         assignments = {}
         events = []
         with patch.object(worker, "bb", side_effect=lambda *args: self.record(args[-1])) as bb:
-            for row in table.splitlines()[1:]:
+            for row in table.splitlines()[2:]:
                 phase, role, access = (cell.strip() for cell in row.strip("|").split("|"))
                 child = assignments.setdefault(role, f"child-{len(assignments)}")
                 receipt = worker.verify(child, **self.settings)

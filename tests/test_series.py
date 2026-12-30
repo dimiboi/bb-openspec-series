@@ -16,6 +16,18 @@ import roles
 import watch
 
 
+def check_link(test, source, link):
+    filename, _, anchor = link.partition("#")
+    dest = (source.parent / filename).resolve() if filename else source
+    test.assertTrue(dest.is_file(), (source, link))
+    if source.is_relative_to(ROOT):
+        test.assertTrue(dest.is_relative_to(ROOT / source.relative_to(ROOT).parts[0]), link)
+    if anchor:
+        headings = re.findall(r"^#+ (.+)$", dest.read_text(), re.M)
+        slugs = [re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings]
+        test.assertEqual(slugs.count(anchor), 1, (source, link))
+
+
 class Package(unittest.TestCase):
     def test_bb_install_layout(self):
         repo = ROOT.parent
@@ -29,7 +41,7 @@ class Package(unittest.TestCase):
             self.assertFalse(path.is_symlink(), path)
         for link in re.findall(r"\]\(([^)]+)\)", (repo / "README.md").read_text()):
             if not link.startswith(("https://", "#")):
-                self.assertTrue((repo / link).exists(), link)
+                check_link(self, repo / "README.md", link)
 
     def test_worker_verification_without_role_suggestions(self):
         scripts = ROOT / "openspec-deliver-series/scripts"
@@ -55,7 +67,7 @@ class Package(unittest.TestCase):
                 text = path.read_text()
                 self.assertNotRegex(text, r"gpt-\d|claude-(opus|sonnet)|thr_\w{10}")
                 for target in re.findall(r"\]\(([^)]+)\)", text):
-                    self.assertTrue((path.parent / target).is_file(), target)
+                    check_link(self, path, target)
 
 
 class Models(unittest.TestCase):
