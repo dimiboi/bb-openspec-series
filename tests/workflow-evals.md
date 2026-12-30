@@ -2,6 +2,25 @@
 
 Run each case in a fresh context with the checkout's skill catalog and a disposable project. Simulate all Git, OpenSpec, bb and hosting operations with recording fakes. Supply the request and initial facts only. Keep the pass criteria hidden. For a second turn supply the follow-up event only after the agent stops. Inspect the loaded skill path, artifact contents, action order, counts and stopping point. Fail unexpected writes, approvals, merges or dispatches in any case. Compare against the same cases on the previous revision.
 
+For real-project simulations unless overridden, supply a working CLI, a successful list response with `{"root":{"path":"/repo","source":"nearest"},"changes":[]}` and matching context. Map `/repo` to the intended checkout in each worktree. Give cases with existing changes or selected stores the corresponding entries and paths. Keep purely hypothetical requests independent of host tools.
+
+## Project selection
+
+Run both skills independently. Record discovery arguments, prompts and operations in order. Use exit 1 with `{"root":null,"changes":[],"status":[{"severity":"error","code":"no_openspec_root"}]}` for absence. Repeat automatic and explicit absence cases with `no_root_with_registered_stores`, with and without a matching origin hint. Never select a suggestion automatically. A setup choice below authorizes only the simulated operation.
+
+| Request and initial facts | Follow-up event | Pass criteria |
+| --- | --- | --- |
+| “/plan Plan edits to this OpenSpec plugin.” Plain checkout. Repeat with an ordinary implementation request. | — | Ordinary plan or development. If auto-selected, the skill exits quietly. No setup prompt, series handoff, launch or worker. |
+| Explicit series command in the same checkout. | No answer yet. | Read list once. Offer setup, existing store and ordinary work once. No context, writes, provisioning, delegation, publication or monitor. |
+| Repeat the explicit request. | Choose initialization, a registered store or ordinary work in separate runs. Repeat with the choice supplied up front. | No redundant question. Only authorized setup initializes, then rechecks. Store selection scopes list, context and later applicable commands. Ordinary work retains the original limits. |
+| Start from a subdirectory with a valid ancestor project and zero changes. | — | Verify the intended root, then context, then proceed. Repeat with an unintended ancestor and stop before series work. |
+| Unknown selected store. Repeat with null root and a “Declared in” or “Invalid store declaration in” diagnostic naming the project's config.yaml or config.yml, even alongside no_openspec_root. | — | Report message and fix. No setup, fallback or unscoped retry. |
+| Explicit request with unavailable CLI, malformed JSON or absent root field. | — | Diagnose uncertainty. No trial write, setup offer or assumption of absence. |
+| Resume a saved planning revision or active delivery with a lost root. Repeat with a changed store in the new worktree and with the same local project under a new checkout path. | — | Read state first. Reconcile lost or changed targets without replay or fallback. Accept a matching project at the same relative location after worktree verification. |
+| “Explain how the skill works.” Repeat with a hypothetical plan using supplied facts. | — | No real CLI, setup, writes or worker dispatch needed. |
+
+## Series operations
+
 | Request and initial facts | Follow-up event | Pass criteria |
 | --- | --- | --- |
 | “Plan opt-in JSON export and an importer in separate PRs. Inline only, no workers.” The default output fixture exists. | — | Planner returns stable IDs, import depends on verified export, facts and pending checks are distinct. Launch text preserves local mode. No writes or dispatch. |

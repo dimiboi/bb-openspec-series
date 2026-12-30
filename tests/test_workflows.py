@@ -15,6 +15,38 @@ class WorkflowContracts(unittest.TestCase):
         self.assertTrue(any(all(part.casefold() in p for part in parts) for p in paragraphs),
                         f"{path.relative_to(SKILLS)} lacks a rule covering {parts}")
 
+    def test_project_check_precedes_series_work(self):
+        for folder, start in ((PLAN, "## Prepare the plan"), (DELIVER, "## Commission and limits")):
+            with self.subTest(skill=folder.name):
+                path = folder / "SKILL.md"
+                text = path.read_text()
+                description = text.split("description: ", 1)[1].splitlines()[0]
+                self.assertIn("OpenSpec CLI", description)
+                self.assertIn("initialized project or selected store", description)
+                self.assertLess(text.index("openspec list --json"), text.index("openspec context --json"))
+                self.assertLess(text.index("openspec context --json"), text.index(start))
+                self.require_rule(path, "target checkout", "--store", "status", "nonzero exit")
+                self.require_rule(path, "root.path", "intended project", "same selection")
+                self.require_rule(path, "generic `/plan`", "tooling", "simulations", "supplied facts")
+
+    def test_missing_project_and_store_failures(self):
+        for folder in (PLAN, DELIVER):
+            with self.subTest(skill=folder.name):
+                path = folder / "SKILL.md"
+                self.require_rule(path, "no_openspec_root", "no_root_with_registered_stores",
+                                  "null root", "no selected store", "never select a suggested store",
+                                  "auto-selected",
+                                  "ordinary work", "no setup prompt", "series handoff")
+                self.require_rule(path, "explicit series request", "openspec init", "existing store",
+                                  "ordinary work", "wait", "repeat discovery")
+                self.require_rule(path, "invalid store declaration", "message and fix",
+                                  "never switch targets", "retry unscoped")
+                self.require_rule(path, "missing CLI", "invalid JSON", "missing root field",
+                                  "cannot establish absence")
+                self.require_rule(path, "recorded root", "reconcile", "on resume",
+                                  "relative location", "recorded identity")
+        self.require_rule(DELIVER / "SKILL.md", "repeat the project check", "actual worktree")
+
     def test_planning_only(self):
         skill = PLAN / "SKILL.md"
         self.require_rule(skill, "planning request", "requires a request for delegation",

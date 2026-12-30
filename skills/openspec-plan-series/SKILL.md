@@ -1,15 +1,30 @@
 ---
 name: openspec-plan-series
-description: "Plan an agreed outcome for autonomous OpenSpec delivery in bb. Default to one PR, justify any split and prepare a private handoff. For a standalone proposal only, use openspec-propose."
+description: "Plan one PR or a justified series for autonomous OpenSpec delivery in bb. Requires the OpenSpec CLI and an initialized project or selected store. For a standalone proposal use openspec-propose."
 license: MIT
 ---
 
 # Plan an OpenSpec series
 
+## Check the project
+
+Check before planning a series or writing a private handoff. Read the request and any previous plan first. A generic `/plan`, the repository name or work on OpenSpec tooling alone does not request this workflow. Help and read-only diagnosis need no setup. For simulations use only supplied facts. Apply the steps below only to real series work.
+
+On resume, preserve the series and reconcile any missing or changed recorded root or store before proceeding. Never apply the new-project fallback on resume. Match local roots by repository and relative location across worktrees. Verify a separate store against its recorded identity.
+
+From the target checkout run `openspec list --json` once. Pass any selected `--store <id>` on every applicable command. Read `root` and `status` even on nonzero exit. An empty change list says nothing about setup.
+
+- **Store error.** If a selected or default store fails or a diagnostic says “Declared in” or “Invalid store declaration in” for `openspec/config.yaml` or `config.yml`, stop and report the CLI message and fix, even with a null root. Never switch targets or retry unscoped.
+- **No project.** For a new series only, require a null root with the sole error `no_openspec_root` or `no_root_with_registered_stores` and no selected store. Never select a suggested store automatically. If the skill was auto-selected, quietly return to ordinary work within the original request. No setup prompt, series handoff, launch request or workers. For an explicit series request, offer `openspec init`, an existing store or ordinary work and wait unless already answered. Initialize only on explicit request as a separate setup operation. Repeat discovery after setup or store selection.
+- **Uncertain.** A missing CLI, invalid JSON, missing root field or unexpected failure cannot establish absence. Diagnose the failure before proceeding with requested OpenSpec work. Never use a trial write.
+- **Resolved.** Verify `root.path` belongs to the intended project or store, then run `openspec context --json` with the same selection. Stop on errors or a mismatch.
+
+## Prepare the plan
+
 A series can contain one change. Keep a single PR in the series workflow when the user wants delivery. Leave a plan a fresh thread can execute without the conversation history. A series plan is private coordination material. It grants no permissions and creates no OpenSpec changes.
 
 1. Establish the objective, settled decisions, constraints, non-goals and definition of done from the request and supplied material. Preserve prior corrections unless superseded. Choose the endpoint explicitly. Distinguish a draft, invitation to human review, merge eligibility and verified merge. Classify each proof by when it is due. Default agent verification, tests and lifecycle work to draft. Identify promotion-only checks, human acceptance and approvals needed before merge, and optional observations. Deferring a requirement preserves its phase unless the owner explicitly changes it.
-2. In the target project read applicable instructions, contribution and review policy, canonical specs, open changes, architecture, tests and CI. Verify the target branch and SHA with Git. Resolve the OpenSpec root and selected store separately via `openspec list --json` and `openspec context --json`. Keep any selected `--store` throughout. Use `openspec-explore` for read-only discovery when needed. Respect its boundaries, finish discovery before preparing the handoff. Never initialize or change a store here. If context is missing, label assumptions and mandatory preflight checks. For hypothetical requests work from supplied facts.
+2. In the target project read applicable instructions, contribution and review policy, canonical specs, open changes, architecture, tests and CI. Verify the target branch and SHA with Git. Use `openspec-explore` for read-only discovery when needed. Respect its boundaries, finish discovery before preparing the handoff. Never initialize or change a store here. Label remaining assumptions and mandatory preflight checks.
 3. **Default to one PR.** For every proposed split, explain what becomes independently useful, safer to roll back, easier to review, or possible to validate before building a dependent change. An independent product decision can also justify a boundary. Challenge each adjacent pair by combining them. Keep the split only if the concrete benefit outweighs another review and merge. Keep tests and documentation with the behavior they support. File count, technical layers, worker assignments and lifecycle phases alone never justify a split.
 4. Order by observable behavior and dependency. Each change should build, test and merge on its own against the previously verified base. Put prerequisite contracts or a risky proof before consumers. Give each change a stable ID, proposed kebab-case name, predecessor IDs, scope and exclusions, affected specs/interfaces, acceptance checks with evidence and rollback considerations. Reject cycles, hidden cross-PR dependencies and milestones that leave the base broken. Combine inseparable steps. Avoid a separate PR for planning boilerplate.
 5. Challenge the order. Design one failure case and one success control per risky boundary. Run only authorized read-only probes during planning. Ask what could pass CI yet break the contract, where permissions or environment limits matter, and whether a shared cause explains multiple symptoms. If delegated review was requested, give a fresh read-only bb child the draft, constraints and evidence paths. Use the delivery skill's model guidance when available. Resolve substantiated findings and preserve the original scope. Ask only about consequential decisions that remain open.

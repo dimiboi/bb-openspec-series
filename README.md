@@ -48,6 +48,10 @@ Review and commit those directories in the target project if workers need them i
 
 ## Before you start
 
+“Plan edits to this OpenSpec plugin” is an ordinary development request. If a series skill was picked automatically and the checkout has no OpenSpec project, it quietly steps aside. Asking for `/openspec-plan-series` or `/openspec-deliver-series` explicitly in that checkout gives you a choice of initializing the project, selecting an existing store or continuing without OpenSpec. Neither skill initializes a project on its own.
+
+Both skills check the target before starting a series. A resolved root with zero changes is valid. If a selected or declared store cannot be resolved, fix the configuration before continuing. On resume, a missing or changed root requires reconciliation with the saved series.
+
 - **Planning** needs a bb thread with a checkout and an initialized OpenSpec project or selected store. Install the OpenSpec CLI and the native OpenSpec skills for your provider. Confirm `openspec list --json` resolves the intended root.
 - **Delivery** also needs Git, an agreed base branch, the repository's test tools and access to its PR and CI system. Use a CLI supporting artifact, apply and archive instructions and the native sync procedure. For child workers, check provider access, capacity and permission to create managed worktrees.
 - **Separate stores** can write outside the application worktree. Confirm which checkout owns each change and how it will be reviewed. If one PR cannot cover the required writes, revise the plan before changing the store.

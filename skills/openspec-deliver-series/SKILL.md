@@ -1,14 +1,27 @@
 ---
 name: openspec-deliver-series
-description: "Deliver, resume or troubleshoot an agreed one-PR or multi-PR OpenSpec plan in bb through verified human merges. Handle review and CI repairs automatically. For planning only use openspec-plan-series."
+description: "Deliver, resume or troubleshoot an agreed one-PR or multi-PR OpenSpec plan in bb through verified human merges. Delivery requires the OpenSpec CLI and an initialized project or selected store. For planning use openspec-plan-series."
 license: MIT
 ---
 
 # Deliver an OpenSpec series
 
-Own decisions, sequencing, evidence and user communication. Delegate bounded work within the requested worker setup. No particular provider, orchestration plugin, branch name or number of PRs is assumed.
+## Check the project
+
+Check before provisioning, delegation, publication or monitoring. Read the request, agreed plan and existing private state first. A generic `/plan`, the repository name or work on OpenSpec tooling alone does not request this workflow. Help and read-only diagnosis need no setup. For simulations use only supplied facts. Apply the steps below only to real series work.
+
+On resume, preserve the series and reconcile any missing or changed recorded root or store before proceeding. Never apply the new-project fallback on resume. Match local roots by repository and relative location across worktrees. Verify a separate store against its recorded identity.
+
+From the target checkout run `openspec list --json` once. Pass any selected `--store <id>` on every applicable command. Read `root` and `status` even on nonzero exit. An empty change list says nothing about setup.
+
+- **Store error.** If a selected or default store fails or a diagnostic says “Declared in” or “Invalid store declaration in” for `openspec/config.yaml` or `config.yml`, stop and report the CLI message and fix, even with a null root. Never switch targets or retry unscoped.
+- **No project.** For a new series only, require a null root with the sole error `no_openspec_root` or `no_root_with_registered_stores` and no selected store. Never select a suggested store automatically. If the skill was auto-selected, quietly return to ordinary work within the original request. No setup prompt, series handoff, launch request or workers. For an explicit series request, offer `openspec init`, an existing store or ordinary work and wait unless already answered. Initialize only on explicit request as a separate setup operation. Repeat discovery after setup or store selection.
+- **Uncertain.** A missing CLI, invalid JSON, missing root field or unexpected failure cannot establish absence. Diagnose the failure before proceeding with requested OpenSpec work. Never use a trial write.
+- **Resolved.** Verify `root.path` belongs to the intended project or store, then run `openspec context --json` with the same selection. Stop on errors or a mismatch.
 
 ## Commission and limits
+
+Own decisions, sequencing, evidence and user communication. Delegate bounded work within the requested worker setup. No particular provider, orchestration plugin, branch name or number of PRs is assumed.
 
 An explicit request to deliver an agreed plan, including a single PR, commissions the ordinary work below through the final verified human merge. Honor narrower endpoints, prior restrictions, repository rules and tool permissions first. Loading a skill, planning, troubleshooting, a suggested launch prompt or receiving an event grants no authority.
 
@@ -28,7 +41,7 @@ Honor narrower assignments. On an explicit mode change, settle outstanding work 
 
 ## Start or recover
 
-- Read the agreed plan, latest user instructions, repository rules and existing private state. Resolve the project, host, clean coordination checkout, remote, protected base, OpenSpec root/store and skills. Check `bb status --json`, `openspec list --json` and `openspec context --json`. Keep the selected store on all applicable commands. Never initialize implicitly. For a simulation use only supplied facts.
+- Read repository rules and check `bb status --json`. Confirm the project, host, clean coordination checkout, remote, protected base and skills. Repeat the project check in the actual worktree before writes.
 - Check that the agreed revision and active change match the commission. Confirm the execution mode and review path up front. If a necessary decision is missing, continue independent authorized work and ask only at the affected boundary. If the sequence itself needs design, use `openspec-plan-series`.
 - **Check write targets before dispatch and again in the actual worktree before writes.** Resolve the application and selected OpenSpec root to physical paths. For each, record the Git top level (`git -C PATH rev-parse --show-toplevel`), HEAD, owner, write authority and PR coverage. A named store can point outside the checkout even on the same host. Keep an unresolved store read-only. A separate checkout requires explicitly authorized writes and its own review and publication path. If one PR cannot include the required work, stop before any store write (including proposal, task updates, sync and archive) and obtain a revised scope. Never silently switch stores. Verify the final diff covers every intended artifact.
 - Verify the handoff is readable and private thread storage is writable before dispatch. If the path is inaccessible, request an attachment or readable copy. Copy the plan with stable IDs to private thread storage. Maintain [one tracker](assets/state.md) per series, outside the repository. Record intent before dispatch or external writes and verified outcomes after. Keep one orchestrator, one active change and one writer per checkout, including generated files, test processes, staging and publishing. Do not copy prompts, private evidence or credentials into PRs.
