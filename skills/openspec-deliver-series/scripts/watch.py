@@ -110,6 +110,9 @@ def snapshot(url):
                   conflict=None if data.get("mergeable") is None else not data["mergeable"])
     if result["state"] != "open" or result["merged"]:
         return result
+    # The reviewer checks the published claims as well as the diff.
+    description = json.dumps([data.get("title"), data.get("body")])
+    result["descriptionHash"] = hashlib.sha256(description.encode()).hexdigest()
     result["ci"] = ci_snapshot(root, result["head"])
     result["review"] = review_state(root, number)
     for name, endpoint in (("reviews", pr + "/reviews"), ("inline", pr + "/comments"),

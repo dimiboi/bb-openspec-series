@@ -68,13 +68,17 @@ Start with one PR, including tests and docs. Split only when there is a specific
 
 Continue in the same thread or attach the reviewed plan to a new one. A path in another thread's storage may be inaccessible.
 
-> /openspec-deliver-series Deliver the agreed plan through the final verified human merge. Use bb child workers on my current provider in fresh managed worktrees. Handle topic pushes, PRs, CI and review fixes, replies, monitoring and recovery wakes. Leave review thread resolution and merges to me.
+> /openspec-deliver-series Deliver the agreed plan through the final verified human merge. Use bb child workers on my current provider in fresh managed worktrees. Use a dedicated independent reviewer thread for each draft PR and send every repair back to it. Handle topic pushes, PRs, CI and review fixes, replies, monitoring and recovery wakes. Publish reviewer findings inline and resolve only those discussions once the reviewer verifies the fixes. Leave resolution of human discussions and merging to me.
 
 Full delivery includes preparation, revisions, independent checks, implementation, sync and archive. The [delivery procedure](skills/openspec-deliver-series/references/delivery.md) uses native OpenSpec instructions directly. Corrections within the agreed outcome proceed automatically. Explicit interactive workflows, project approval rules, permission limits and lifecycle decisions still apply. The coordinator asks about consequential choices and genuine blockers.
 
 For a narrower request, specify the limit, for example “Stop at the first draft. No monitoring or review replies.” Agents never approve or merge. Human merges count as approval only under the repository's policy.
 
 ### Review and continue
+
+The [PR reviewer](skills/openspec-deliver-series/references/workers.md) checks the published diff against the intended behavior, even when CI is green. The orchestrator routes fixes to the writer, publishes the repairs and sends the updated PR back to the same reviewer. The reviewer retests the findings and looks for regressions across the whole change. This repeats in draft until the reviewer clears the current revision. Required human approvals still apply.
+
+The example authorizes the orchestrator to post findings and resolve the reviewer's verified discussions. You can keep findings private in bb or reserve all discussion resolution for yourself. Existing requests keep their original limits.
 
 Expect a handoff in the owning thread when the PR is ready, again when fixes are ready for re-review, and a final report after all merges are verified. Device alerts depend on your bb settings. Internal wake messages may be visible in bb. You can ask questions or request changes at any time.
 

@@ -89,6 +89,28 @@ class Checks(unittest.TestCase):
                     watch, "api", side_effect=read(sha*40, state)):
                 self.assertEqual(watch.changed(before), expected)
 
+    @patch.object(watch, "review_state", return_value={})
+    def test_draft_review_changes_on_same_head(self, review):
+        pr = dict(html_url=URL, head=dict(sha=HEAD, ref="feature"),
+                  base=dict(ref="main", sha="d"*40), state="open", merged=False,
+                  draft=True, auto_merge=None, mergeable=True, title="Private title", body=None)
+        finding = dict(id=1, body="Review finding", user=dict(login="shared"))
+        reply = dict(finding, id=2, in_reply_to_id=1)
+
+        def responses(comments, **changes):
+            return [dict(pr, **changes), [], [], [], [], comments, []]
+
+        with patch.object(watch, "api", side_effect=responses([finding])):
+            before = watch.snapshot(URL)
+        self.assertNotIn("Private title", json.dumps(before))
+        before["deadline"] = watch.time.time() + 100
+        for comments, changes in (([finding], {}), ([finding, reply], {}),
+                                  ([finding], {"title": "Changed"}),
+                                  ([finding], {"body": "Changed scope"})):
+            with self.subTest(changes=changes, count=len(comments)), patch.object(
+                    watch, "api", side_effect=responses(comments, **changes)):
+                self.assertEqual(watch.changed(before), bool(changes) or len(comments) > 1)
+
     def test_thread_resolution_without_comment(self):
         def page(i, resolved):
             node = dict(id=i, isResolved=resolved, isOutdated=False)

@@ -40,6 +40,16 @@ bb thread spawn --project "$project" --parent-self --parent-notifications auto \
 
 Add `--reasoning-level` only if selected. For a settled planner or implementer send targeted corrections via `bb thread tell CHILD --mode queue --message-file FILE --json`. A queued assignment is already submitted. After an uncertain response inspect `bb thread list --project PROJECT --parent-thread PARENT --include-hidden --include-archived --json` with pagination, relevant logs, queued messages and environment state before retrying. Wait for one owner to settle, including active tests, terminals and file changes. Confirm evidence with `bb thread output CHILD`, targeted `bb thread log CHILD --message SEQ` and actual artifacts. Never treat a notice as acceptance.
 
+## Dedicated PR reviewer
+
+Use a fresh read-only child for each published draft, independent of the writer and implementation verifier. An owner-designated reviewer meeting those criteria can fill this role. For later rounds send a bounded follow-up to the same settled reviewer using the queue procedure above. Confirm parent notifications work or arrange a permitted result handoff before yielding. The orchestrator owns the only monitor, all GitHub writes and worker dispatch. The reviewer returns a verdict and ends its turn without a goal, watch or further delegation.
+
+Adapt this assignment with the verified environment and the same checkout safeguards as above.
+
+> Review <PR URL, base SHA, full head SHA, round> against <intent, requirements, non-goals, repository rules and available checks>. Verify the published revision and checkout before and after the review. Read the PR description and entire diff. Challenge assumptions using domain practices and realistic user paths. Probe failure cases such as lost events, timing, permissions or recovery even when CI passes. Isolate test side effects. On a recheck, rerun prior reproductions, inspect the repair diff and reassess the full PR for new regressions. Use <previous finding IDs, evidence and fix SHAs>. Report any revision mismatch.
+>
+> Return PR, base, head, round, verdict (clear, changes requested or blocked), checks run, evidence and limitations. For each finding give a stable ID, location, severity, impact, reproduction or reasoning and expected correction. Distinguish blockers from optional improvements. Account for each prior ID as verified fixed, still open, withdrawn with evidence or deferred by agreement. Clear only when no blockers remain. Report missing mandatory evidence as blocked. Make no changes or external comments.
+
 ## Brief to adapt
 
 > Assignment <series/change/phase/attempt>. Work only in <env/path/branch> at <base and candidate>. Read <applicable rules, skill, artifact paths and selected facts>. Your role is <read-only challenge / sole writer for paths and tasks / isolated checks / publisher>. Allowed actions <list>. Exclusions <settled decisions, protected paths, no extra workers or publication unless given>. Prove <acceptance IDs and commands, failure case plus control>. Stop at <phase boundary or concrete blocker>. No other changes. Return a short verdict, exact candidate, changed paths, tests and results, evidence locations, limitations, processes still running and next decision. Keep verbose logs in your own storage.

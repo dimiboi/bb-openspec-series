@@ -32,6 +32,27 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(DELIVER / "SKILL.md", "reviewers only", "coordinator writes",
                           "before starting work")
 
+    def test_default_review_permissions_in_launch_block(self):
+        # The owner sends just the launch block. Surrounding guidance grants nothing.
+        template = (PLAN / "assets/series.md").read_text()
+        launch = template.split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("dedicated independent bb reviewer thread", launch)
+        self.assertIn("same reviewer", launch)
+        self.assertIn("resolve only those discussions after the reviewer verifies", launch)
+        self.assertIn("Leave resolution of human discussions and merging to me", launch)
+
+    def test_final_review_gate(self):
+        handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "same reviewer", "never wait for discussion resolution",
+                          "whole PR")
+        self.require_rule(handoff, "matching publication receipts", "mixed or human",
+                          "never by login")
+        self.require_rule(handoff, "clear final reviewer verdict", "current head", "pre-ready")
+        self.require_rule(DELIVER / "references/workers.md", "independent of the writer",
+                          "implementation verifier", "same settled reviewer")
+        self.require_rule(DELIVER / "assets/state.md", "reviewer ID", "per round",
+                          "fix SHA", "discussion IDs")
+
     def test_base_policy_change(self):
         self.require_rule(DELIVER / "references/handoff.md", "base SHA", "merge eligibility",
                           "branch policy", "affected CI", "renew independent review")
