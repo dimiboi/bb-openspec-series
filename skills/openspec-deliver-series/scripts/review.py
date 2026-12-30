@@ -79,7 +79,7 @@ def publication_blockers(live, evidence, required):
 
 def check_key(fields):
     kind, identifier, attempt = fields
-    if (kind not in ("check", "job", "run", "status")
+    if (kind not in ("check", "run", "status")
             or any(type(n) is not int or n < 1 for n in (identifier, attempt))):
         raise ValueError("Invalid CI identity")
     return kind, identifier, attempt

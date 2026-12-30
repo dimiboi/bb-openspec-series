@@ -49,8 +49,6 @@ def ci_snapshot(root, sha, push_branch=None):
     if push_branch is not None:
         query.update(event="push", branch=push_branch)
     runs = api(root + "/actions/runs?" + urlencode(query), pages=True, collection="workflow_runs")
-    pending_suites = {run["check_suite_id"] for run in runs
-                      if run.get("check_suite_id") and run["status"] != "completed"}
     results = []
     for kind, rows in (("check", checks), ("run", runs)):
         for row in rows:
@@ -62,10 +60,7 @@ def ci_snapshot(root, sha, push_branch=None):
                 outcome = "pending"
             else:
                 outcome = "unknown"
-            # Only a matching pending workflow can supply the later completion wake.
-            covered = kind == "check" and (row.get("check_suite") or {}).get("id") in pending_suites
-            results.append(["job" if covered else kind, row["id"],
-                            row.get("run_attempt", 1), outcome])
+            results.append([kind, row["id"], row.get("run_attempt", 1), outcome])
     # Commit statuses arrive newest first. Ignore superseded results for the same context.
     seen = set()
     for row in api(commit + "/statuses?per_page=100", pages=True):
@@ -196,19 +191,10 @@ def changed(baseline):
         root, _ = identity(before["url"])
         after = dict(before, ci=ci_snapshot(root, before["head"], before["base"]))
     else:
-        after = snapshot(before["url"]).copy()
-    if before == after:
-        return False
-    old, new = before.pop("ci", []), after.pop("ci", [])
-    if before != after or deadline is None:
-        return True
-    # Coalesce successful matrix jobs while others are pending. A workflow
-    # completion, changed failure or drained queue merits a policy recheck.
-    def significant(rows):
-        return [r for r in rows if r[-1] != "pending" and
-                (r[0] != "job" or r[-1] not in ("success", "neutral", "skipped"))]
-
-    return significant(old) != significant(new) or all(r[-1] != "pending" for r in new)
+        after = snapshot(before["url"])
+    # The monitor does not know which job is the last required one. Even a
+    # successful job in a pending suite can clear the current phase.
+    return before != after
 
 
 def reconcile_stream(stream, baseline, mark, interval, attach_timeout):

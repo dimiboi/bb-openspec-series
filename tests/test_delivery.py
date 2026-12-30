@@ -54,22 +54,31 @@ class Checks(unittest.TestCase):
                 rows = watch.ci_snapshot("repos/example/demo", HEAD)
             self.assertEqual(rows, [["run", 1, 1, "unknown"]])
 
-    def test_coalesce_matrix_while_tracking_failures_and_feedback(self):
+    def test_last_required_job_wakes_while_optional_sibling_runs(self):
         self.assertIn("com.github.pull_request.check_suite.status.changed.v1", watch.EVENTS.split(","))
         def matrix(outcome):
             check = dict(head_sha=HEAD, id=1, check_suite=dict(id=42),
                          status="completed" if outcome else "in_progress", conclusion=outcome)
+            sibling = dict(check, id=3, status="in_progress", conclusion=None)
             run = dict(head_sha=HEAD, id=2, check_suite_id=42, status="in_progress")
-            with patch.object(watch, "api", side_effect=[[check], [run], []]):
+            with patch.object(watch, "api", side_effect=[[check, sibling], [run], []]):
                 return watch.ci_snapshot("repos/example/demo", HEAD)
 
         before = dict(url=URL, ci=matrix(None), comments=[])
         pending = dict(before, deadline=watch.time.time()+100)
         with patch.object(watch, "snapshot") as read:
-            read.return_value = dict(before, ci=matrix("success"))
+            read.return_value = before
             self.assertFalse(watch.changed(pending))
+            read.return_value = dict(before, ci=matrix("success"))
+            self.assertTrue(watch.changed(pending))
             self.assertTrue(watch.changed(before))
-            for rows in (matrix("failure"), [PASSED], [["run", 2, 1, "success"]]):
+            policy = dict(expectedChecks=[PASSED[:3]], excludedChecks=[
+                dict(check=["check", 3, 1], outcome="pending", reason="Optional benchmark"),
+                dict(check=["run", 2, 1], outcome="pending", reason="Only job 1 is required")])
+            self.assertEqual(list(review.ci_blockers(matrix("success"), policy, invite=False)), [])
+            self.assertTrue(list(review.ci_blockers(matrix(None), policy, invite=False)))
+            for rows in (matrix("failure"), matrix("neutral"), matrix("skipped"),
+                         [PASSED], [["run", 2, 1, "success"]]):
                 read.return_value = dict(before, ci=rows)
                 self.assertTrue(watch.changed(pending))
             read.return_value = dict(before, comments=[[9]])
