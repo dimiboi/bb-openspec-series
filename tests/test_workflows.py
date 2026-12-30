@@ -40,7 +40,12 @@ class WorkflowContracts(unittest.TestCase):
         workers = DELIVER / "references/workers.md"
         self.require_rule(workers, "orchestrator chooses", "explicit pins", "efficient models",
                           "do not research pricing or calculate costs")
-        self.require_rule(workers, "optional suggestions", "roles.py", "advisory")
+        self.require_rule(workers, "optional suggestions", "roles.py", "advisory",
+                          '--environment "$env_id"')
+        self.require_rule(workers, "before dispatch", "worker's actual environment",
+                          '--environment "$env_id"', "withhold the assignment", "required model or effort")
+        self.require_rule(workers, "child provisions", "independent of the checkout",
+                          "verify its catalog before releasing")
         self.require_rule(DELIVER / "SKILL.md", "roles.py", "helper is optional",
                           "verify provider support and capacity")
         for path in (PLAN / "assets/series.md", SKILLS.parent / "README.md"):

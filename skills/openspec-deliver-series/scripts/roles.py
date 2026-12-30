@@ -14,7 +14,7 @@ def rank(model, role):
     def has(pattern):
         return bool(re.search(pattern, text))
 
-    simple = has(r"fast|efficient|simpler|lightweight")
+    simple = has(r"fast|simpler|lightweight")
     coding = has(r"cod(e|ing)|software|developer|engineering")
     strong = has(r"complex|most capable|flagship|toughest|advanced|deep reasoning")
     general = has(r"everyday|general.purpose|balanced")
