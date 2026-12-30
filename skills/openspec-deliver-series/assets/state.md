@@ -19,6 +19,7 @@
 - Per round, assignment and result IDs, PR, base/head SHAs, expected, reviewed and live title and body digests, verdict, evidence, limitations and next action
 - Per reviewer and round, publication intent, verified GitHub review ID, URL, state, commit and body digest or reason for authorized private review
 - Per finding, stable ID, source, impact, blocking status, disposition, fix SHA, retest and reviewer confirmation
+- Per private recheck, finding ID, original receipt, affected revision, reproduction, fix SHA, retest evidence and authorized handoff location
 - Per published finding, review ID, root comment and discussion IDs, verified replies and resolution receipts, reserved discussions and outstanding feedback
 - Watch phase (PR checks, human review or base checks), generation, baseline path, terminal ID, fallback queue ID and due time, last verified state and cleanup
 - Private inspection and readiness evidence paths, feedback and check digests, remaining blockers, live merge eligibility

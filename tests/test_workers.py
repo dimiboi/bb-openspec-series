@@ -43,6 +43,7 @@ class Workers(unittest.TestCase):
         execution = data["executionOptions"].copy()
         events = [
             ("client/turn/requested", dict(requestId="request", execution=execution)),
+            ("turn/started", {}),
             ("turn/input/accepted", dict(clientRequestId="request")),
             ("item/completed", dict(item=dict(type="agentMessage", text="clear"))),
             ("turn/completed", dict(status="completed")),
@@ -54,11 +55,10 @@ class Workers(unittest.TestCase):
             if args == ("thread", "show", "child"):
                 return data
             self.assertEqual(args[:4], ("thread", "log", "child", "--after-seq"))
-            self.assertEqual(args[5:], ("--limit", "1"))
-            return [rows[int(args[4])]]
+            return [row for row in rows if row["seq"] > int(args[4])][:int(args[6])]
 
         def verify():
-            return worker.verify("child", turn=(1, 2, 3, 4), **self.settings)
+            return worker.verify("child", turn=(1, 3, 4, 5), **self.settings)
 
         with patch.object(worker, "bb", side_effect=fake):
             self.assertEqual(verify()["turnId"], "turn")
@@ -69,11 +69,43 @@ class Workers(unittest.TestCase):
                         verify()
             with patch.dict(data["executionOptions"], model="different-next-model"):
                 self.assertEqual(verify()["model"], "coding")
-            for target, override in ((rows[1]["data"], dict(clientRequestId="another")),
-                                     (rows[2]["scope"], dict(turnId="another")),
-                                     (rows[3]["data"], dict(status="failed"))):
+            for target, override in ((rows[2]["data"], dict(clientRequestId="another")),
+                                     (rows[3]["scope"], dict(turnId="another")),
+                                     (rows[4]["data"], dict(status="failed"))):
                 with patch.dict(target, override), self.assertRaises(ValueError):
                     verify()
+
+    def test_steered_turn_requires_reconciliation_for_both_requests(self):
+        def row(seq, kind, **data):
+            return dict(seq=seq, type=kind, threadId="child", scope=dict(turnId="t"), data=data)
+
+        execution = self.record("child")["executionOptions"]
+        events = [
+            row(1, "client/turn/requested", requestId="A", execution=execution),
+            row(2, "turn/started"),
+            row(3, "turn/input/accepted", clientRequestId="A"),
+            row(4, "client/turn/requested", requestId="B", execution=execution),
+            row(5, "turn/input/accepted", clientRequestId="B"),
+            row(6, "item/completed", item=dict(type="agentMessage", text="B complete")),
+            row(7, "turn/completed", status="completed"),
+        ]
+
+        def fake(*args):
+            if args[1] == "show":
+                return self.record("child")
+            # Exercise page boundaries even on short turns.
+            return [e for e in events if e["seq"] > int(args[4])][:min(2, int(args[6]))]
+
+        with patch.object(worker, "bb", side_effect=fake):
+            for turn in ((1, 3, 6, 7), (4, 5, 6, 7)):
+                with self.subTest(turn=turn), self.assertRaisesRegex(ValueError, "reconcile"):
+                    worker.verify("child", turn=turn, **self.settings)
+            # Even a late steer after the final message makes credit ambiguous.
+            events[4], events[5] = dict(events[5], seq=5), dict(events[4], seq=6)
+            with self.assertRaisesRegex(ValueError, "reconcile"):
+                worker.verify("child", turn=(1, 3, 5, 7), **self.settings)
+            del events[5], events[3]
+            self.assertEqual(worker.verify("child", turn=(1, 3, 5, 7), **self.settings)["requestId"], "A")
 
     def test_progress_cannot_stand_in_for_final_reply(self):
         def row(seq, kind, **data):
@@ -81,9 +113,10 @@ class Workers(unittest.TestCase):
 
         events = [
             row(1, "client/turn/requested", requestId="r", execution=self.record("child")["executionOptions"]),
-            row(2, "turn/input/accepted", clientRequestId="r"),
-            row(3, "item/completed", item=dict(type="agentMessage", text="Checking")),
-            *[row(i, "item/started") for i in range(4, 55)],
+            row(2, "turn/started"),
+            row(3, "turn/input/accepted", clientRequestId="r"),
+            row(4, "item/completed", item=dict(type="agentMessage", text="Checking")),
+            *[row(i, "item/started") for i in range(5, 55)],
             row(55, "item/completed", item=dict(type="agentMessage", text="Changes requested")),
             row(56, "thread/tokenUsage/updated"),
             row(57, "turn/completed", status="completed"),
@@ -93,18 +126,18 @@ class Workers(unittest.TestCase):
             if args[1] == "show":
                 return self.record("child")
             start, limit = int(args[4]), int(args[6])
-            return events[start:start + limit]
+            return [e for e in events if e["seq"] > start][:limit]
 
         with patch.object(worker, "bb", side_effect=fake):
             with self.assertRaisesRegex(ValueError, "not the final"):
-                worker.verify("child", turn=(1, 2, 3, 57), **self.settings)
-            receipt = worker.verify("child", turn=(1, 2, 55, 57), **self.settings)
+                worker.verify("child", turn=(1, 3, 4, 57), **self.settings)
+            receipt = worker.verify("child", turn=(1, 3, 55, 57), **self.settings)
             self.assertEqual(receipt["resultSeq"], 55)
             del events[55]  # Compacted metadata can leave sequence gaps.
-            self.assertEqual(worker.verify("child", turn=(1, 2, 55, 57), **self.settings), receipt)
+            self.assertEqual(worker.verify("child", turn=(1, 3, 55, 57), **self.settings), receipt)
             del events[-1]
             with self.assertRaises(ValueError):
-                worker.verify("child", turn=(1, 2, 55, 57), **self.settings)
+                worker.verify("child", turn=(1, 3, 55, 57), **self.settings)
 
     def test_default_handoff(self):
         workers = (SKILL / "references/workers.md").read_text()

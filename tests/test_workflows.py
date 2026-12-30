@@ -112,6 +112,18 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(handoff, "timeout", "reconcile the paginated PR history", "receipts")
         self.require_rule(handoff, "reviewMode", "reviewId", "reviewBodyHash", "privateReason")
 
+    def test_private_recheck_can_recover_after_compaction(self):
+        workers = DELIVER / "references/workers.md"
+        self.require_rule(workers, "private mode", "compaction", "authorized replacement",
+                          "private tracker", "receipts", "reproductions", "fix SHAs",
+                          "no GitHub discussion writes")
+        self.require_rule(workers, "in private mode", "prior private findings", "live PR",
+                          "missing evidence", "blocked")
+        self.require_rule(DELIVER / "assets/state.md", "private recheck", "reproduction",
+                          "original receipt", "fix SHA")
+        self.require_rule(workers, "multiple accepted inputs", "manual reconciliation",
+                          "never credit")
+
     def test_final_review_gate(self):
         handoff = DELIVER / "references/handoff.md"
         self.require_rule(handoff, "same reviewer", "never wait for discussion resolution",

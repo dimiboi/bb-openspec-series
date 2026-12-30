@@ -17,29 +17,21 @@ def event(child, seq, kind):
     return rows[0]
 
 
-def check_final_message(child, turn, result, completed):
-    # A turn can contain several progress messages. Read only the tail of this
-    # specific turn, even when thread output has moved on to another assignment.
-    cursor = result
-    # bb can compact earlier turns, leaving gaps in event sequence numbers.
+def assignment_events(child, request, completed):
+    # Read only this assignment's range, allowing gaps after bb compaction.
+    cursor = request
     while cursor < completed:
         rows = bb("thread", "log", child, "--after-seq", str(cursor),
-                  "--limit", str(min(50, completed - cursor)))
+                  "--limit", str(min(100, completed - cursor)))
         if not rows:
             raise ValueError("Incomplete turn history")
         for row in rows:
             if row["threadId"] != child or not cursor < row["seq"] <= completed:
                 raise ValueError("Unexpected event in turn history")
             cursor = row["seq"]
+            yield row
             if cursor == completed:
-                if (row["type"] != "turn/completed" or row["scope"].get("turnId") != turn
-                        or row["data"]["status"] != "completed"):
-                    raise ValueError("Missing successful completion")
                 return
-            if row["scope"].get("turnId") != turn:
-                continue
-            if row["type"] == "item/completed" and row["data"]["item"]["type"] == "agentMessage":
-                raise ValueError("Result is not the final agent message")
 
 
 def completed_turn(child, request, accepted, result, completed):
@@ -47,14 +39,36 @@ def completed_turn(child, request, accepted, result, completed):
         raise ValueError("Invalid event order")
     dispatch = event(child, request, "client/turn/requested")["data"]
     start = event(child, accepted, "turn/input/accepted")
-    message = event(child, result, "item/completed")
     turn = start["scope"]["turnId"]
-    if (not dispatch["requestId"] or dispatch["requestId"] != start["data"]["clientRequestId"]
-            or not turn or turn != message["scope"]["turnId"]
-            or message["data"]["item"]["type"] != "agentMessage"
-            or not message["data"]["item"]["text"].strip()):
+    if not dispatch["requestId"] or dispatch["requestId"] != start["data"]["clientRequestId"] or not turn:
+        raise ValueError("Accepted input does not match the request")
+
+    # A steered request can share a turn and final message with earlier work.
+    # Require the start boundary after this request to rule out earlier inputs.
+    started = matched = final = False
+    for row in assignment_events(child, request, completed):
+        seq, kind = row["seq"], row["type"]
+        same_turn = row["scope"].get("turnId") == turn
+        if seq == completed:
+            if not same_turn or kind != "turn/completed" or row["data"]["status"] != "completed":
+                raise ValueError("Missing successful completion")
+        elif not same_turn:
+            continue
+        elif kind == "turn/started":
+            if started or seq >= accepted:
+                raise ValueError("Ambiguous turn start, reconcile the assignment")
+            started = True
+        elif kind == "turn/input/accepted":
+            if not started or seq != accepted or row["data"]["clientRequestId"] != dispatch["requestId"]:
+                raise ValueError("Missing start or multiple accepted inputs, reconcile the assignment")
+            matched = True
+        elif kind == "item/completed" and row["data"]["item"]["type"] == "agentMessage":
+            if seq > result:
+                raise ValueError("Result is not the final agent message")
+            if seq == result:
+                final = bool(row["data"]["item"]["text"].strip())
+    if not matched or not final:
         raise ValueError("Result does not match a completed assignment")
-    check_final_message(child, turn, result, completed)
     return dispatch["execution"], dict(requestId=dispatch["requestId"], turnId=turn, resultSeq=result)
 
 
