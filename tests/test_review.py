@@ -75,6 +75,24 @@ class Review(unittest.TestCase):
         record["verdicts"]["originator"].update(reviewId=1, reviewBodyHash=review.digest_body(body))
         self.assertTrue(assess([published(1)]))
 
+    def test_pending_human_review_only_blocks_merge_handoff(self):
+        self.live["review"]["threads"] = []
+        record = self.evidence()
+        body = f"Agent review R1 · clear\n<!-- bb-candidate: {record['candidate']} -->\nChecks passed."
+        record.update(reviewMode="pr", requiredReviewers=["primary"])
+        record.pop("privateReason")
+        record["verdicts"]["primary"].update(reviewId=7, reviewBodyHash=review.digest_body(body))
+        self.live["reviews"] = [watch.review_row(dict(id=7, body=body, commit_id=HEAD, state="COMMENTED"))]
+        for decision in ("REVIEW_REQUIRED", "CHANGES_REQUESTED", "UNKNOWN"):
+            for draft in (True, False):
+                with self.subTest(decision=decision, draft=draft):
+                    self.live["draft"] = self.pr["draft"] = draft
+                    self.live["review"]["decision"] = decision
+                    live = review.inspect(URL)
+                    record["addressedFeedback"] = live["feedback"]
+                    expected = [] if draft and decision == "REVIEW_REQUIRED" else ["Review decision: " + decision]
+                    self.assertEqual(list(review.blockers(live, record, pre_ready=draft)), expected)
+
     def test_private_mode_must_be_explicit(self):
         self.live["review"]["threads"] = []
         record = self.evidence()

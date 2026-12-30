@@ -89,8 +89,10 @@ def blockers(live, evidence, *, pre_ready=False):
             yield "Draft"
         if live["eligibility"] != "clean" or live["conflict"] is not False:
             yield "Merge eligibility: " + str(live["eligibility"])
-    if live["review"]["decision"] not in (None, "APPROVED"):
-        yield "Review decision: " + live["review"]["decision"]
+    # Promotion can be what requests a required human review.
+    decision = live["review"]["decision"]
+    if decision not in (None, "APPROVED") and not (pre_ready and decision == "REVIEW_REQUIRED"):
+        yield "Review decision: " + str(decision)
     for thread, resolved, _ in live["review"]["threads"]:
         if resolved is not True:
             yield "Unresolved: " + thread
