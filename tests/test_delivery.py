@@ -133,7 +133,12 @@ class Checks(unittest.TestCase):
                 self.assertIn("Fresh review required", result.stderr)
                 self.assertNotIn("Changed scope", result.stderr)
         self.assertNotEqual(run(dict(title="Café"), "--check", expected, expected).returncode, 0)
-        control = run(original, "--check", expected, expected)
+        # Manual text checks must also work without the POSIX monitor lock.
+        control = subprocess.run(
+            [sys.executable, "-c", "import runpy, sys; sys.modules['fcntl'] = None; "
+             "sys.argv.pop(0); runpy.run_path(sys.argv[0], run_name='__main__')",
+             watch.__file__, "review-text", "--check", expected, expected],
+            input=json.dumps(original), capture_output=True, text=True)
         self.assertEqual(control.returncode, 0, control.stderr)
         self.assertEqual(control.stdout.strip(), expected)
 

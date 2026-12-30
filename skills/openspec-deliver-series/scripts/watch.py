@@ -1,6 +1,5 @@
 """One private GitHub PR or post-merge CI watch per bb orchestrator."""
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -255,6 +254,8 @@ def listen(baseline, mark, interval=120, attach_timeout=60):
 
 
 def watch(path, thread, project, recover=False):
+    import fcntl  # Only the long-running monitor needs POSIX file locking.
+
     record = json.loads(path.read_text())
     if (thread, project) != (record["thread"], record["project"]):
         raise ValueError("Wrong bb owner")
