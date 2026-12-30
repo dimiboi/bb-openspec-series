@@ -173,8 +173,10 @@ class Workers(unittest.TestCase):
 
         primary = assignments["PR reviewer"]
         live = dict(draft=False, eligibility="clean", conflict=False, review=dict(threads=[], decision=None),
-                    head="a"*40, reviews=[], candidate="b"*64, feedback="addressed", checks="passed")
+                    head="a"*40, reviews=[], ci=[], candidate="b"*64, feedback="addressed", checks="passed")
         evidence = dict(candidate=live["candidate"], reviewMode="pr", round="2", requiredReviewers=[primary],
+                        workersSettled=True, preReviewComplete=True, mergeRequirementsMet=True,
+                        expectedChecks=[], noChecksReason="No CI on this repo",
                         reviewWorkComplete=True, addressedFeedback="addressed", passedChecks="passed",
                         verdicts={primary: dict(candidate="original", round="1", verdict="clear", receipt="old")})
         self.assertTrue(list(review.blockers(live, evidence)))
@@ -184,3 +186,11 @@ class Workers(unittest.TestCase):
         live["reviews"] = [watch.review_row(dict(id=9, commit_id=live["head"], state="COMMENTED", body=body))]
         evidence["verdicts"][primary].update(reviewId=9, reviewBodyHash=review.digest_body(body))
         self.assertEqual(list(review.blockers(live, evidence)), [])
+
+        live["draft"] = True
+        for flag in ("workersSettled", "preReviewComplete"):
+            for value in (False, None, "true"):
+                with self.subTest(flag=flag, value=value):
+                    unsettled = dict(evidence, **{flag: value})
+                    self.assertTrue(list(review.blockers(live, unsettled, pre_ready=True)))
+        self.assertEqual(list(review.blockers(live, evidence, pre_ready=True)), [])

@@ -1,5 +1,6 @@
 """Offline GitHub and bb boundaries of a delivery. Never contact either service."""
 import hashlib
+from itertools import permutations
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import unittest
 from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/openspec-deliver-series/scripts"))
+import review
 import watch
 
 
@@ -39,27 +41,44 @@ class Checks(unittest.TestCase):
         for call in run.call_args_list:
             self.assertIn(HEAD, call.args[0][4])
             self.assertIn("--paginate", call.args[0])
+        self.assertIn("filter=latest", run.call_args_list[0].args[0][4])
         self.assertIn("event=push&branch=release%2Fnext", run.call_args_list[1].args[0][4])
         with patch.object(watch, "api", side_effect=[[dict(check(1), head_sha="b"*40)], []]):
             with self.assertRaises(ValueError):
                 watch.ci_snapshot("repos/example/demo", HEAD)
 
-    def test_coalesce_matrix_while_tracking_failures_and_feedback(self):
+    def test_missing_result_is_not_pending_promotion_work(self):
+        for status in ("completed", "unexpected"):
+            run = dict(head_sha=HEAD, id=1, status=status, conclusion=None)
+            with patch.object(watch, "api", side_effect=[[], [run], []]):
+                rows = watch.ci_snapshot("repos/example/demo", HEAD)
+            self.assertEqual(rows, [["run", 1, 1, "unknown"]])
+
+    def test_last_required_job_wakes_while_optional_sibling_runs(self):
         self.assertIn("com.github.pull_request.check_suite.status.changed.v1", watch.EVENTS.split(","))
         def matrix(outcome):
             check = dict(head_sha=HEAD, id=1, check_suite=dict(id=42),
                          status="completed" if outcome else "in_progress", conclusion=outcome)
+            sibling = dict(check, id=3, status="in_progress", conclusion=None)
             run = dict(head_sha=HEAD, id=2, check_suite_id=42, status="in_progress")
-            with patch.object(watch, "api", side_effect=[[check], [run], []]):
+            with patch.object(watch, "api", side_effect=[[check, sibling], [run], []]):
                 return watch.ci_snapshot("repos/example/demo", HEAD)
 
         before = dict(url=URL, ci=matrix(None), comments=[])
         pending = dict(before, deadline=watch.time.time()+100)
         with patch.object(watch, "snapshot") as read:
-            read.return_value = dict(before, ci=matrix("success"))
+            read.return_value = before
             self.assertFalse(watch.changed(pending))
+            read.return_value = dict(before, ci=matrix("success"))
+            self.assertTrue(watch.changed(pending))
             self.assertTrue(watch.changed(before))
-            for rows in (matrix("failure"), [PASSED], [["run", 2, 1, "success"]]):
+            policy = dict(expectedChecks=[PASSED[:3]], excludedChecks=[
+                dict(check=["check", 3, 1], outcome="pending", reason="Optional benchmark"),
+                dict(check=["run", 2, 1], outcome="pending", reason="Only job 1 is required")])
+            self.assertEqual(list(review.ci_blockers(matrix("success"), policy, invite=False)), [])
+            self.assertTrue(list(review.ci_blockers(matrix(None), policy, invite=False)))
+            for rows in (matrix("failure"), matrix("neutral"), matrix("skipped"),
+                         [PASSED], [["run", 2, 1, "success"]]):
                 read.return_value = dict(before, ci=rows)
                 self.assertTrue(watch.changed(pending))
             read.return_value = dict(before, comments=[[9]])
@@ -169,6 +188,63 @@ class Checks(unittest.TestCase):
             before = capture("original text")
             self.assertNotIn("original text", json.dumps(before))
             self.assertNotEqual(before, capture("edited text"))
+
+
+class Handoff(unittest.TestCase):
+    def test_last_prerequisite_then_lost_promotion_response(self):
+        # Replay the parent with a fake remote. Each wake gets a fresh inspection
+        # and a persisted notification receipt, even after losing the write response.
+        for order in permutations(("ci", "review", "resolution")):
+            live = dict(draft=True, candidate="A", head=HEAD, conflict=False, eligibility="clean",
+                        review=dict(decision=None, threads=[["T", False, True]]),
+                        ci=[PENDING], feedback="assessed", reviews=[])
+            record = dict(candidate="A", reviewMode="private", privateReason="Owner limit",
+                          requiredReviewers=["R"], round="1", verdicts={}, reviewWorkComplete=True,
+                          expectedChecks=[PASSED[:3]], workersSettled=True, preReviewComplete=True,
+                          addressedFeedback="assessed", mergeRequirementsMet=False)
+            actions, receipts = [], set()
+
+            def wake():
+                live["checks"] = record["passedChecks"] = review.digest(live["ci"])
+                if live["draft"]:
+                    if not list(review.blockers(live, record, pre_ready=True)):
+                        actions.append("promote")
+                        live["draft"] = False
+                        # The response was lost. Observe the actual promotion-only run next.
+                        live["ci"] = [PASSED, ["run", 2, 1, "pending"]]
+                    return
+                if list(review.blockers(live, record, invite=True)):
+                    return
+                key = (live["candidate"], "cycle1", "invite")
+                if key not in receipts:
+                    actions.append("invite")
+                    receipts.add(key)
+
+            for event in order:
+                self.assertEqual(actions, [])
+                if event == "ci":
+                    live["ci"] = [PASSED]
+                elif event == "review":
+                    record["verdicts"]["R"] = dict(candidate="A", round="1", verdict="clear", receipt="1")
+                else:
+                    live["review"]["threads"][0][1] = True
+                wake()
+            self.assertEqual(actions, ["promote"])
+            wake()  # New run is still unassessed.
+            self.assertEqual(actions, ["promote"])
+            record.update(expectedChecks=[PASSED[:3], ["run", 2, 1]],
+                          checkExceptions=[dict(check=["run", 2, 1], outcome="pending",
+                                                promotionOnly=True, reason="On ready_for_review")])
+            wake()
+            wake()
+            self.assertEqual(actions, ["promote", "invite"])
+            self.assertTrue(list(review.blockers(live, record)))
+            record.update(checkExceptions=[], mergeRequirementsMet=True)
+            for outcome in ("failure", "success"):
+                live["ci"][1][-1] = outcome
+                wake()
+                self.assertEqual(bool(list(review.blockers(live, record))), outcome == "failure")
+                self.assertEqual(actions, ["promote", "invite"])
 
 
 @patch.dict(os.environ, BB_THREAD_ID="owner", BB_PROJECT_ID="project")
