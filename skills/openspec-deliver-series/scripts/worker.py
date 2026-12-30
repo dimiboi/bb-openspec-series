@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 
-from roles import bb
+from bb_cli import bb
 
 
 def event(child, seq, kind):

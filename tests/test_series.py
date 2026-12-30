@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,15 @@ class Package(unittest.TestCase):
         for link in re.findall(r"\]\(([^)]+)\)", (repo / "README.md").read_text()):
             if not link.startswith(("https://", "#")):
                 self.assertTrue((repo / link).exists(), link)
+
+    def test_worker_verification_without_role_suggestions(self):
+        scripts = ROOT / "openspec-deliver-series/scripts"
+        with tempfile.TemporaryDirectory() as folder:
+            for path in scripts.glob("*.py"):
+                if path.name != "roles.py":
+                    shutil.copy(path, folder)
+            subprocess.run([sys.executable, "-B", "-E", "-S", "worker.py", "--help"],
+                           cwd=folder, check=True, stdout=subprocess.DEVNULL)
 
     def test_contract(self):
         for name in ("openspec-plan-series", "openspec-deliver-series"):
@@ -75,7 +85,13 @@ class Models(unittest.TestCase):
                 self.assertEqual(result["provider"], provider)
                 self.assertEqual(result["roles"]["technical"]["model"], provider + "-dev")
                 self.assertEqual(result["roles"]["escalation"]["model"], provider + "-big")
-                self.assertEqual(result["pricing"], "unknown")
+                self.assertNotIn("pricing", result)
+
+    def test_price_language_does_not_establish_capability(self):
+        cheap = {"id": "other", "description": "Cheap and affordable"}
+        self.assertIn("decision", roles.recommend([cheap], "routine"))
+        self.assertEqual(roles.recommend([cheap, {"id": "dev", "description": "Coding"}],
+                                         "routine")["model"], "dev")
 
     def test_sparse(self):
         self.assertIn("decision", roles.recommend([{"id": "a"}], "routine"))

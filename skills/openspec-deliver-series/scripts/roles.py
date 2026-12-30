@@ -6,12 +6,7 @@ import re
 import subprocess
 import sys
 
-
-def bb(*args):
-    r = subprocess.run(["bb", *args, "--json"], capture_output=True, timeout=40)
-    if r.returncode:
-        raise ValueError(f"bb {' '.join(args[:2])} failed (exit {r.returncode})")
-    return json.loads(r.stdout)
+from bb_cli import bb
 
 
 def rank(model, role):
@@ -19,7 +14,7 @@ def rank(model, role):
     def has(pattern):
         return bool(re.search(pattern, text))
 
-    simple = has(r"fast|efficient|affordable|economical|low.cost|cheap|simpler|lightweight")
+    simple = has(r"fast|efficient|simpler|lightweight")
     coding = has(r"cod(e|ing)|software|developer|engineering")
     strong = has(r"complex|most capable|flagship|toughest|advanced|deep reasoning")
     general = has(r"everyday|general.purpose|balanced")
@@ -64,9 +59,11 @@ def discover(env, provider=None, pin=None):
     if provider not in available:
         raise ValueError("Selected provider unavailable. Check bb provider list for the target environment.")
     models = bb("provider", "models", provider, *selector)
-    result = {"provider": provider,
-              "pricing": "unknown", "roles": {role: recommend(models, role, pin)
-                    for role in ("routine", "technical", "escalation")}}
+    result = {
+        "provider": provider,
+        "roles": {role: recommend(models, role, pin)
+                  for role in ("routine", "technical", "escalation")},
+    }
     try:
         limits = bb("concurrency-limit", "status")
         result["limits"] = {"globalLimit": limits["globalLimit"]}
