@@ -38,8 +38,11 @@ class WorkflowContracts(unittest.TestCase):
         launch = template.split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
         self.assertIn("dedicated independent bb reviewer thread", launch)
         self.assertIn("same reviewer", launch)
-        self.assertIn("resolve only those discussions after the reviewer verifies", launch)
-        self.assertIn("Leave resolution of human discussions and merging to me", launch)
+        self.assertIn("originating bb reviewers", launch)
+        self.assertIn("resolve verified discussions across the PR", launch)
+        self.assertIn("human and mixed discussions unless explicitly reserved", launch)
+        self.assertIn("zero unresolved discussions", launch)
+        self.assertIn("Leave approval and merging to me", launch)
 
     def test_final_review_gate(self):
         handoff = DELIVER / "references/handoff.md"

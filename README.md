@@ -1,6 +1,6 @@
 # OpenSpec Series for bb
 
-Commission delivery once. The orchestrator prepares one pull request at a time, fixes CI and review findings and lets you know when the current revision is ready. Review on GitHub, follow up in [bb](https://getbb.app/) or simply merge. After verifying the merge and base checks the orchestrator starts the next change automatically.
+Commission delivery once. The orchestrator prepares one pull request at a time, fixes CI and review findings and lets you know when the current revision can be merged. Review on GitHub, follow up in [bb](https://getbb.app/) or simply merge. After verifying the merge and base checks the orchestrator starts the next change automatically.
 
 | Skill | When to use it | What you get |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ Start with one PR, including tests and docs. Split only when there is a specific
 
 Continue in the same thread or attach the reviewed plan to a new one. A path in another thread's storage may be inaccessible.
 
-> /openspec-deliver-series Deliver the agreed plan through the final verified human merge. Use bb child workers on my current provider in fresh managed worktrees. Use a dedicated independent reviewer thread for each draft PR and send every repair back to it. Handle topic pushes, PRs, CI and review fixes, replies, monitoring and recovery wakes. Publish reviewer findings inline and resolve only those discussions once the reviewer verifies the fixes. Leave resolution of human discussions and merging to me.
+> /openspec-deliver-series Deliver the agreed plan through the final verified human merge. Use bb child workers on my current provider in fresh managed worktrees. Use a dedicated independent reviewer thread for each draft PR and send every repair back to it. Handle topic pushes, PRs, CI and review fixes, replies, monitoring and recovery wakes. Bring back every verified originating bb reviewer, including separately started threads, until each clears the current revision. Publish reviewer findings inline, reply with evidence and resolve all verified discussions, including human and mixed threads unless explicitly reserved. Notify me only when the PR can be merged. Leave approval and merging to me.
 
 Full delivery includes preparation, revisions, independent checks, implementation, sync and archive. The [delivery procedure](skills/openspec-deliver-series/references/delivery.md) uses native OpenSpec instructions directly. Corrections within the agreed outcome proceed automatically. Explicit interactive workflows, project approval rules, permission limits and lifecycle decisions still apply. The coordinator asks about consequential choices and genuine blockers.
 
@@ -78,9 +78,9 @@ For a narrower request, specify the limit, for example “Stop at the first draf
 
 The [PR reviewer](skills/openspec-deliver-series/references/workers.md) checks the published diff against the intended behavior, even when CI is green. The orchestrator routes fixes to the writer, publishes the repairs and sends the updated PR back to the same reviewer. The reviewer retests the findings and looks for regressions across the whole change. This repeats in draft until the reviewer clears the current revision. Required human approvals still apply.
 
-The example authorizes the orchestrator to post findings and resolve the reviewer's verified discussions. You can keep findings private in bb or reserve all discussion resolution for yourself. Existing requests keep their original limits.
+When another bb thread posts findings, the orchestrator matches the GitHub review receipt to the original thread and brings it back for re-review. A shared login cannot identify a reviewer. The example authorizes verified resolution across the PR. You can keep findings private in bb or reserve all discussion resolution for yourself. Existing requests keep their original limits.
 
-Expect a handoff in the owning thread when the PR is ready, again when fixes are ready for re-review, and a final report after all merges are verified. Device alerts depend on your bb settings. Internal wake messages may be visible in bb. You can ask questions or request changes at any time.
+Marking a draft ready can start more checks or reviews. The orchestrator waits for all reviewers to clear the final change, all comments to be addressed, zero unresolved discussions, passing required checks and confirmed merge eligibility before notifying you. If an approval or a reserved discussion needs your action, expect a specific blocker report. After a later repair the same review cycle runs again. Device alerts depend on your bb settings. Internal wake messages may be visible in bb. You can ask questions or request changes at any time.
 
 The [watcher](skills/openspec-deliver-series/scripts/watch.py) listens for reviews, state changes, conflicts, pushes and completed check suites. Periodic reads catch comments, edits and missed events. The orchestrator checks actual results and re-arms after each wake. After merge it monitors checks on the landed commit separately. No recurring model loop runs while waiting.
 
