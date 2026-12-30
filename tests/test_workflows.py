@@ -1,22 +1,101 @@
 """Offline checks for critical instructions. See workflow-evals.md for agent trials."""
 from pathlib import Path
+import re
 import unittest
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 PLAN = SKILLS / "openspec-plan-series"
 DELIVER = SKILLS / "openspec-deliver-series"
+REFS = DELIVER / "references"
+
+
+def units(text):
+    """Split Markdown into rule units: each heading section, with every blockquote on its own.
+
+    A rule's conditions and action must share a section, so layout edits such as a new
+    paragraph or table pass, while example prompts cannot combine with surrounding guidance.
+    """
+    found, section, quote = [], [], []
+    for line in text.splitlines() + ["# end"]:
+        if line.startswith(">"):
+            quote.append(line.lstrip("> "))
+            continue
+        if quote:
+            found.append(quote)
+            quote = []
+        if re.match(r"#+ ", line):
+            found.append(section)
+            section = []
+        section.append(line)
+    return [" ".join(" ".join(u).split()).casefold() for u in found if u]
+
+
+def launch_parts(path=PLAN / "assets/series.md"):
+    """Return the default launch paragraphs and each alternative's replacement paragraphs."""
+    text = path.read_text()
+
+    def quote_after(marker):
+        lines = text[text.index(marker):].splitlines()
+        start = next(i for i, line in enumerate(lines) if line.startswith(">"))
+        block = []
+        for line in lines[start:]:
+            if not line.startswith(">"):
+                break
+            block.append(line[1:].strip())
+        return [" ".join(p.split()) for p in "\n".join(block).split("\n\n")]
+
+    return {"default": quote_after("### Default request"),
+            "reviewers": quote_after("**Reviewers only**"),
+            "local": quote_after("**Local only**"),
+            "private": quote_after("**Private review**")}
+
+
+def compose(*choices):
+    """Build the request an owner would send: replace whole paragraphs, keep the rest."""
+    parts = launch_parts()
+    execution, review, status = parts["default"]
+    if "reviewers" in choices:
+        execution, = parts["reviewers"]
+    if "local" in choices:
+        execution, review = parts["local"]
+    if "private" in choices:
+        review, = parts["private"]
+    return "\n\n".join((execution, review, status))
 
 
 class WorkflowContracts(unittest.TestCase):
-    def require_rule(self, path, *parts):
+    def require_rule(self, path, *parts, text=None):
         # Keep the conditions and their action together. Matching scattered keywords
-        # would let unrelated instructions or example prompts satisfy a guard.
-        paragraphs = [" ".join(p.split()).casefold() for p in path.read_text().split("\n\n")]
-        self.assertTrue(any(all(part.casefold() in p for part in parts) for p in paragraphs),
+        # across files would let unrelated instructions or example prompts satisfy a guard.
+        found = units(path.read_text() if text is None else text)
+        self.assertTrue(any(all(part.casefold() in u for part in parts) for u in found),
                         f"{path.relative_to(SKILLS)} lacks a rule covering {parts}")
 
+    def test_rule_matching_survives_layout_but_not_deletion(self):
+        path = DELIVER / "SKILL.md"
+        text = path.read_text()
+        rule = ("what passed", "blocked milestone", "who can act", "tradeoff")
+        self.require_rule(path, *rule)
+        split = text.replace("the blocked milestone and who can act.",
+                             "the blocked milestone and who can act.\n\n")
+        self.assertNotEqual(split, text)
+        self.require_rule(path, *rule, text=split)
+        with self.assertRaises(AssertionError):
+            self.require_rule(path, *rule, text=text.replace("who can act", "someone"))
+        moved = text.replace("Send one actionable message", "## Elsewhere\n\nSend one actionable message")
+        with self.assertRaises(AssertionError):
+            self.require_rule(path, "classify product", "blocked milestone", text=moved)
+        quoted = units("## Rules\n\nAsk first.\n\n> Then publish.\n")
+        self.assertFalse(any("ask first" in u and "publish" in u for u in quoted))
+
+    def test_project_check_is_identical_in_both_skills(self):
+        def section(folder):
+            text = (folder / "SKILL.md").read_text()
+            return text.split("## Check the project", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(section(PLAN), section(DELIVER))
+
     def test_project_check_precedes_series_work(self):
-        for folder, start in ((PLAN, "## Prepare the plan"), (DELIVER, "## Commission and limits")):
+        for folder, start in ((PLAN, "## Establish scope"), (DELIVER, "## Establish authority")):
             with self.subTest(skill=folder.name):
                 path = folder / "SKILL.md"
                 text = path.read_text()
@@ -59,7 +138,7 @@ class WorkflowContracts(unittest.TestCase):
         skill = PLAN / "SKILL.md"
         self.require_rule(skill, "prefer automation", "follow-ups outside delivery",
                           "do not recruit", "suggestion alone")
-        self.require_rule(skill, "required human evidence", "source", "success criterion",
+        self.require_rule(skill, "required human acceptance", "source", "success criterion",
                           "milestone", "archive timing", "merge checklist")
         self.require_rule(PLAN / "assets/series.md", "reliable submission", "in draft",
                           "unaided discovery", "before merge")
@@ -67,7 +146,7 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(procedure, "proposal review", "archive timing", "merge checklist",
                           "never check off an unperformed test")
         self.require_rule(procedure, "at verify", "each claim due now", "scripted", "pending")
-        self.require_rule(DELIVER / "references/workers.md", "evidence due in draft",
+        self.require_rule(REFS / "review.md", "evidence due in draft",
                           "merge-only acceptance", "unsupported claims")
 
     def test_owner_decisions_preserve_remaining_obligations(self):
@@ -88,23 +167,23 @@ class WorkflowContracts(unittest.TestCase):
                           "already applied", "archive move")
         self.require_rule(DELIVER / "assets/state.md", "decision", "checklist ID",
                           "previous and new timing", "evidence to refresh")
-        self.require_rule(DELIVER / "references/handoff.md", "tracker-only", "return to draft",
+        self.require_rule(REFS / "status.md", "tracker-only", "return to draft",
                           "before dispatch", "final head and PR text", "unrelated blockers")
 
     def test_actionable_blockers(self):
         self.require_rule(DELIVER / "SKILL.md", "what passed", "blocked milestone",
                           "who can act", "tradeoff", "suppress repeat questions")
-        self.require_rule(DELIVER / "references/handoff.md", "mandatory check", "without offering",
+        self.require_rule(REFS / "status.md", "mandatory check", "without offering",
                           "settled answer")
 
     def test_handoff_has_independent_review_path(self):
         template = PLAN / "assets/series.md"
         self.require_rule(template, "no execution mode specified", "default request",
-                          "replace the entire execution clause")
-        self.require_rule(template, "Reviewers only", "coordinator as writer",
-                          "independent bb child reviewers with read-only checkout access")
-        self.require_rule(template, "Local only", "first unavoidable stop",
-                          "remove all later bb reviewer dispatch")
+                          "replace the entire paragraph")
+        self.require_rule(template, "Reviewers only", "replaces the execution paragraph",
+                          "coordinator writes")
+        self.require_rule(template, "Local only", "replaces the execution and review paragraphs",
+                          "first unavoidable stop", "before any work starts")
         skill = DELIVER / "SKILL.md"
         self.require_rule(skill, "reviewers only", "coordinator writes", "only the requested")
         self.require_rule(skill, "no delegation grant", "start no workers", "before starting work")
@@ -122,9 +201,10 @@ class WorkflowContracts(unittest.TestCase):
                           "verify its catalog before releasing")
         self.require_rule(DELIVER / "SKILL.md", "roles.py", "helper is optional",
                           "verify provider support and capacity")
-        for path in (PLAN / "assets/series.md", SKILLS.parent / "README.md"):
-            launch = path.read_text().split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
-            self.assertIn("Use your judgment to choose the model and reasoning effort", launch)
+        for choices in ((), ("reviewers",), ("local",), ("private",), ("local", "private")):
+            launch = compose(*choices)
+            if "local" not in choices:
+                self.assertIn("Use your judgment to choose the model and reasoning effort", launch)
             self.assertNotRegex(launch.lower(), r"expensive|cheap|pric[ei]|cost|roles[.]py")
 
     def test_assignment_ownership_and_recovery(self):
@@ -144,50 +224,85 @@ class WorkflowContracts(unittest.TestCase):
                           "before retrying", "outside the expected parent", "queued or uncertain assignment")
         self.require_rule(DELIVER / "references/delivery.md", "same writer", "pause checkout writes",
                           "distinct bb threads with read-only checkout access", "rechecks to the same reviewer")
-        self.require_rule(DELIVER / "references/handoff.md", "sole publisher", "exclusive Git",
+        self.require_rule(REFS / "review.md", "sole publisher", "exclusive Git",
                           "same writer before any repair")
         self.require_rule(DELIVER / "assets/state.md", "execution mode", "parent and child IDs",
                           "model selection reason", "result receipt", "settlement")
 
     def test_default_review_permissions_in_launch_block(self):
-        # The owner sends just the launch block. Surrounding guidance grants nothing.
-        template = (PLAN / "assets/series.md").read_text()
-        launch = template.split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
+        # The owner sends just the launch. Surrounding guidance grants nothing.
+        launch = compose()
+        self.assertTrue(launch.startswith("/openspec-deliver-series Deliver "))
         for phrase in ("Act as the orchestrator", "I request bb child threads",
                        "current provider", "one reusable writer per change",
                        "separate reviewers for proposal review, implementation verification",
                        "model and reasoning effort", "Return repairs to the writer",
                        "publication and monitoring with the parent",
-                       "Do not substitute native subagents or allow further delegation"):
+                       "Do not substitute native subagents or allow further delegation",
+                       "dedicated independent bb reviewer thread", "same reviewer",
+                       "originating bb reviewers", "resolve verified discussions across the PR",
+                       "human and mixed discussions unless explicitly reserved",
+                       "zero unresolved discussions", "Leave approval and merging to me"):
             self.assertIn(phrase, launch)
-        self.assertNotIn("<Selected execution clause>", launch)
-        self.assertIn("dedicated independent bb reviewer thread", launch)
-        self.assertIn("same reviewer", launch)
-        self.assertIn("originating bb reviewers", launch)
-        self.assertIn("resolve verified discussions across the PR", launch)
-        self.assertIn("human and mixed discussions unless explicitly reserved", launch)
-        self.assertIn("zero unresolved discussions", launch)
-        self.assertIn("Leave approval and merging to me", launch)
+        self.assertEqual(len(launch_parts()["default"]), 3)
+
+    def test_alternative_launches_exclude_incompatible_grants(self):
+        # Each alternative replaces whole paragraphs, so no grant survives by accident.
+        post = "I authorize each assigned PR reviewer"
+        reply = "Have the parent reply with evidence"
+        resolve = "resolve verified discussions"
+        child = "I request bb child threads"
+        launches = {choices: compose(*choices) for choices in
+                    ((), ("reviewers",), ("local",), ("private",), ("local", "private"),
+                     ("reviewers", "private"))}
+        for choices, launch in launches.items():
+            with self.subTest(choices=choices):
+                self.assertEqual(launch.count("/openspec-deliver-series"), 1)
+                for phrase in ("keep it in draft while agents work", "Leave approval and merging to me",
+                               "Keep proposal and Verify reviews private" if "private" not in choices
+                               else "Keep review findings and responses private"):
+                    self.assertIn(phrase, launch)
+                self.assertNotIn("<Selected", launch)
+                if "private" in choices:
+                    for grant in (post, reply, resolve, "PR as the source of truth"):
+                        self.assertNotIn(grant, launch)
+                    self.assertIn("without posting reviews or replies or resolving discussions", launch)
+                if "reviewers" in choices or "local" in choices:
+                    self.assertNotIn(child, launch)
+                    self.assertNotIn("one reusable writer", launch)
+                if "reviewers" in choices:
+                    self.assertIn("keep the coordinator as writer", launch)
+                    self.assertIn("only independent bb child reviewers with read-only checkout access", launch)
+                if "local" in choices:
+                    self.assertIn("Do not start child workers", launch)
+                    self.assertNotIn("bb child", launch)
+                    self.assertNotIn(post, launch)
+                    self.assertIn("first unavoidable review stop", launch)
+        self.assertIn(post, launches[()])
+        self.assertIn(child, launches[()])
+        self.assertIn(reply, launches[("local",)])
+        # The documented local-plus-private edit must target text that exists.
+        local_review = launch_parts()["local"][1]
+        self.assertIn("Once published", local_review)
+        self.assertTrue(local_review.rstrip().endswith("reserved."))
 
     def test_pr_is_the_review_record(self):
-        for path in (PLAN / "assets/series.md", SKILLS.parent / "README.md"):
-            launch = path.read_text().split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
-            for phrase in ("Keep proposal and Verify reviews private", "PR as the source of truth",
-                           "each assigned PR reviewer to post one comment-only GitHub review per round",
-                           "new findings inline", "a verdict even when clear", "parent reply with evidence"):
-                self.assertIn(phrase, launch)
-        workers = DELIVER / "references/workers.md"
+        launch = compose()
+        for phrase in ("Keep proposal and Verify reviews private", "PR as the source of truth",
+                       "each assigned PR reviewer to post one comment-only GitHub review per round",
+                       "new findings inline", "a verdict even when clear", "parent reply with evidence"):
+            self.assertIn(phrase, launch)
+        workers = REFS / "review.md"
         self.require_rule(workers, "start each round from the live PR", "resolved and outdated",
                           "full paginated conversation")
         self.require_rule(workers, "checkout read-only", "submit one GitHub COMMENT review",
                           "never approve", "in private mode make no external comments")
-        handoff = DELIVER / "references/handoff.md"
-        self.require_rule(handoff, "reviewer posts directly", "never silently switch modes")
-        self.require_rule(handoff, "timeout", "reconcile the paginated PR history", "receipts")
-        self.require_rule(handoff, "reviewMode", "reviewId", "reviewBodyHash", "privateReason")
+        self.require_rule(workers, "posts its own review directly", "never silently switch modes")
+        self.require_rule(workers, "timeout", "reconcile the paginated PR history", "receipts")
+        self.require_rule(REFS / "status.md", "reviewMode", "reviewId", "reviewBodyHash", "privateReason")
 
     def test_private_recheck_can_recover_after_compaction(self):
-        workers = DELIVER / "references/workers.md"
+        workers = REFS / "review.md"
         self.require_rule(workers, "private mode", "compaction", "authorized replacement",
                           "private tracker", "receipts", "reproductions", "fix SHAs",
                           "no GitHub discussion writes")
@@ -195,23 +310,23 @@ class WorkflowContracts(unittest.TestCase):
                           "missing evidence", "blocked")
         self.require_rule(DELIVER / "assets/state.md", "private recheck", "reproduction",
                           "original receipt", "fix SHA")
-        self.require_rule(workers, "multiple accepted inputs", "manual reconciliation",
+        self.require_rule(REFS / "workers.md", "multiple accepted inputs", "manual reconciliation",
                           "never credit")
 
     def test_final_review_gate(self):
-        handoff = DELIVER / "references/handoff.md"
+        handoff = REFS / "review.md"
         self.require_rule(handoff, "same reviewer", "never wait for discussion resolution",
                           "whole PR")
         self.require_rule(handoff, "matching publication receipts", "mixed or human",
                           "never by login")
-        self.require_rule(handoff, "clear final reviewer verdict", "current head", "pre-ready")
-        self.require_rule(DELIVER / "references/workers.md", "independent of the writer",
+        self.require_rule(REFS / "status.md", "clear final reviewer verdict", "current head", "pre-ready")
+        self.require_rule(handoff, "independent of the writer",
                           "implementation verifier", "same settled reviewer")
         self.require_rule(DELIVER / "assets/state.md", "reviewer ID", "per round",
                           "fix SHA", "discussion IDs")
 
     def test_base_policy_change(self):
-        self.require_rule(DELIVER / "references/handoff.md", "base SHA", "merge eligibility",
+        self.require_rule(REFS / "status.md", "base SHA", "merge eligibility",
                           "branch policy", "affected CI", "renew independent review")
 
     def test_external_store(self):
@@ -235,11 +350,11 @@ class WorkflowContracts(unittest.TestCase):
         skill = DELIVER / "SKILL.md"
         self.require_rule(skill, "Never replay a possibly accepted operation", "repeat an archive")
         self.require_rule(skill, "fresh reviewer", "pinned candidate", "independent review")
-        self.require_rule(DELIVER / "references/handoff.md", "reply permission",
+        self.require_rule(REFS / "review.md", "reply permission",
                           "uncertain sends", "separate resolution permission")
 
     def test_draft_and_ready(self):
-        handoff = DELIVER / "references/handoff.md"
+        handoff = REFS / "status.md"
         self.require_rule(handoff, "draft-only", "do not mark ready")
         self.require_rule(handoff, "readiness authority", "ready_for_review", "after promotion")
         self.require_rule(handoff, "human merge only after all required checks")
@@ -247,18 +362,17 @@ class WorkflowContracts(unittest.TestCase):
                           "immediately before handoff")
 
     def test_review_invitation_precedes_merge(self):
-        def launch(path):
-            return path.read_text().split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0].strip()
-
-        prompt = launch(PLAN / "assets/series.md")
-        self.assertEqual(prompt.replace("<series ID/revision, attached>", "the agreed plan"),
-                         launch(SKILLS.parent / "README.md"))
+        prompt = compose()
+        # The template is the single maintained source. The README points to it.
+        readme = (SKILLS.parent / "README.md").read_text()
+        self.assertIn("skills/openspec-plan-series/assets/series.md#default-request", readme)
+        self.assertNotIn("I request bb child threads", readme)
         for phrase in ("keep it in draft while agents work", "invite me to review immediately",
                        "Return it to draft before renewed work", "merge eligibility separately"):
             self.assertIn(phrase, prompt)
         self.require_rule(PLAN / "SKILL.md", "deferring", "human acceptance", "promotion-only")
         self.require_rule(DELIVER / "SKILL.md", "mark ready", "invite the owner", "stop here")
-        handoff = DELIVER / "references/handoff.md"
+        handoff = REFS / "status.md"
         self.require_rule(handoff, "reopened discussion", "return to draft", "dispatching repairs")
         self.require_rule(handoff, "read back", "timeout", "never override an owner hold")
         self.require_rule(handoff, "preReviewComplete", "workersSettled", "mergeRequirementsMet")
@@ -272,10 +386,10 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(skill, "Never approve, merge, enable auto-merge",
                           "bypass protection or push to the base branch")
         self.require_rule(skill, "required human merge", "post-merge checks passed", "last change")
-        handoff = DELIVER / "references/handoff.md"
+        handoff = REFS / "monitor.md"
         self.require_rule(handoff, "human merge", "clear verdict", "read-only independent review",
                           "hold the successor or completion")
-        self.require_rule(DELIVER / "references/workers.md", "landed commit M",
+        self.require_rule(handoff, "landed commit M",
                           "dirty checkout", "clean snapshot", "verdict explicitly on M")
         self.require_rule(handoff, "base checks are pending", "merged SHA", "never rearm a closed PR")
         self.require_rule(handoff, "exact SHA", "re-read checks after arming", "manual checkpoint")
@@ -296,10 +410,11 @@ class WorkflowContracts(unittest.TestCase):
                           "missing authority", "blockers")
 
     def test_review_loop_and_recovery(self):
-        handoff = DELIVER / "references/handoff.md"
-        self.require_rule(handoff, "failed jobs", "after readiness", "before each push")
-        self.require_rule(handoff, "before announcing readiness", "after arming", "invitation check")
-        self.require_rule(handoff, "review cycle", "kind", "same SHA", "duplicate events")
+        status = REFS / "status.md"
+        self.require_rule(status, "failed jobs", "after readiness", "before each push")
+        self.require_rule(status, "before announcing readiness", "after arming", "invitation check")
+        self.require_rule(status, "review cycle", "kind", "same SHA", "duplicate events")
+        handoff = REFS / "monitor.md"
         self.require_rule(handoff, "every nonterminal wake", "fresh generation")
         self.require_rule(handoff, "failed base CI", "duplicate wakes", "completion once")
         self.require_rule(DELIVER / "SKILL.md", "ready for re-review", "message receipt")
