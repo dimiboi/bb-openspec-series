@@ -13,19 +13,20 @@ import worker
 
 class Workers(unittest.TestCase):
     settings = dict(parent="owner", project="project", environment="worktree",
-                    provider="provider", model="coding", effort="high")
+                    provider="provider", model="coding", effort="high", permission="auto")
 
     def record(self, child):
         return dict(thread=dict(id=child, projectId="project", environmentId="worktree",
                                 parentThreadId="owner", providerId="provider",
                                 parentNotifications="auto", status="idle"),
                     environment=dict(id="worktree"),
-                    executionOptions=dict(model="coding", reasoningLevel="high"))
+                    executionOptions=dict(model="coding", reasoningLevel="high", permissionMode="auto"))
 
     def test_incorrect_or_missing_assignment(self):
         for section, key in (("thread", "parentThreadId"), ("thread", "id"),
                              ("thread", "projectId"), ("thread", "environmentId"),
                              ("thread", "providerId"), ("environment", "id"),
+                             ("executionOptions", "permissionMode"),
                              ("executionOptions", "model"), ("executionOptions", "reasoningLevel")):
             data = self.record("child")
             data[section][key] = "other"
@@ -36,6 +37,43 @@ class Workers(unittest.TestCase):
             with self.assertRaises(ValueError):
                 worker.verify("native-agent", **self.settings)
 
+    def test_result_settings_come_from_the_assigned_turn(self):
+        data = self.record("child")
+        execution = data["executionOptions"].copy()
+        events = [
+            ("client/turn/requested", dict(requestId="request", execution=execution)),
+            ("turn/input/accepted", dict(clientRequestId="request")),
+            ("item/completed", dict(item=dict(type="agentMessage"))),
+            ("turn/completed", dict(status="completed")),
+        ]
+        rows = [dict(threadId="child", seq=i, type=kind, scope=dict(turnId="turn"), data=body)
+                for i, (kind, body) in enumerate(events, 1)]
+
+        def fake(*args):
+            if args == ("thread", "show", "child"):
+                return data
+            self.assertEqual(args[:4], ("thread", "log", "child", "--after-seq"))
+            self.assertEqual(args[5:], ("--limit", "1"))
+            return [rows[int(args[4])]]
+
+        def verify():
+            return worker.verify("child", turn=(1, 2, 3, 4), **self.settings)
+
+        with patch.object(worker, "bb", side_effect=fake):
+            self.assertEqual(verify()["turnId"], "turn")
+            for key, value in (("permissionMode", "full"), ("model", "premium"), ("reasoningLevel", "low")):
+                with self.subTest(key=key), patch.dict(execution, {key: value}):
+                    self.assertTrue(worker.verify("child", **self.settings)["nextTurn"])
+                    with self.assertRaises(ValueError):
+                        verify()
+            with patch.dict(data["executionOptions"], model="different-next-model"):
+                self.assertEqual(verify()["model"], "coding")
+            for target, override in ((rows[1]["data"], dict(clientRequestId="another")),
+                                     (rows[2]["scope"], dict(turnId="another")),
+                                     (rows[3]["data"], dict(status="failed"))):
+                with patch.dict(target, override), self.assertRaises(ValueError):
+                    verify()
+
     def test_default_handoff(self):
         workers = (SKILL / "references/workers.md").read_text()
         spawn = workers.split("```sh\n", 1)[1].split("\n```", 1)[0]
@@ -43,8 +81,13 @@ class Workers(unittest.TestCase):
         self.assertEqual(flags[:3], ["bb", "thread", "spawn"])
         self.assertIn("--parent-self", flags)
         for option, value in (("--parent-notifications", "auto"), ("--environment", "$env_id"),
-                              ("--provider", "$provider"), ("--model", "$model")):
+                              ("--provider", "$provider"), ("--model", "$model"),
+                              ("--permission-mode", "$permission"), ("--prompt-file", "$setup")):
             self.assertEqual(flags[flags.index(option) + 1], value)
+
+        followup = workers.split("```sh\n")[3].split("\n```", 1)[0]
+        self.assertIn('bb thread tell "$child" --mode queue --message-file "$brief"', followup)
+        self.assertIn('--permission-mode "$permission"', followup)
 
         procedure = (SKILL / "references/delivery.md").read_text()
         table = procedure.split("| Phase | Child role | Access |\n")[1].split("\n\n")[0]

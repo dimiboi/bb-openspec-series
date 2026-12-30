@@ -30,23 +30,41 @@ Choose the provisioner before dispatch. Prefer parent provisioning so the enviro
 
 Require the provisioner to compare `git rev-parse HEAD` with the recorded SHA, check setup results and dirty paths, and recheck OpenSpec write targets before edits. On mismatch, stop and reconcile.
 
-When spawning, attach every reviewer, including the first child, and all subsequent workers to the writer's worktree with `--environment "$env_id"`. Check the attached `environment.id` against the recorded assignment. For pre-merge work require the reviewer to check the physical path, HEAD and candidate manifest before and after review, including uncommitted and untracked proposal files. Pause writes during review. A matching base SHA alone cannot establish candidate identity. Reject a mismatch and reconcile without provisioning another worktree.
+### Start with setup only
+
+Before spawning, resolve a supported permission mode within the owner's, project's and host's limits. Set it explicitly on spawn and every follow-up. Never let inheritance broaden access. Do not select `full` without explicit authorization. A read-only brief limits actions but does not enforce filesystem isolation. If enforced read-only access is required, verify that isolation before dispatch or stop at that gate.
+
+Give each new child a unique non-sensitive setup ID. Put it in the title and setup file as the initial assignment ID. Use a fresh assignment ID in each later brief. Send **every child**, including reviewers, a minimal read-only setup brief first. Ask it to echo the ID and stop. Include no task, candidate, private paths or evidence. Attach every reviewer, including the first child, and all subsequent workers to the writer's worktree with `--environment "$env_id"`. Verify `environment.id` and the physical checkout before releasing work. For pre-merge work require reviewers to check the path, HEAD and candidate manifest before and after review, including uncommitted and untracked proposal files. Pause writes during review. A matching base SHA alone cannot establish candidate identity.
 
 ```sh
 bb thread spawn --project "$project" --parent-self --parent-notifications auto \
-  --environment "$env_id" --provider "$provider" --model "$model" \
-  --title "$title" --prompt-file "$brief" --json
+  --environment "$env_id" --provider "$provider" --model "$model" --permission-mode "$permission" \
+  --title "$title" --prompt-file "$setup" --json
 ```
 
-Add `--reasoning-level` only if selected. For a writer, send a read-only setup brief first. Wait for its checkout report and verify setup before releasing edits. From the parent run the read-only [worker check](../scripts/worker.py) with the recorded child ID and expected settings. Include the same `--reasoning-level` when specified.
+When selecting a reasoning level, add `--reasoning-level "$effort"` to spawn, tell and worker checks. Check the setup turn and wait for settlement before releasing the real brief. Verify the parent link, role, assignment ID, return path and authorized environment separately from the result. Preserve the same checks on resume. Never release work or accept a result on an unresolved mismatch.
+
+### Check the recorded assignment
+
+Run the read-only [worker check](../scripts/worker.py) from the parent using the recorded child ID and expected settings. Without `--turn` this checks the **next turn** only. Compare `bb thread show CHILD --json` fields `thread.id`, `thread.parentThreadId`, project, environment, provider and `executionOptions` before follow-up. Reconcile any changed defaults before sending work.
 
 ```sh
-python3 "$skill_dir/scripts/worker.py" "$child" --environment "$env_id" --provider "$provider" --model "$model"
+python3 "$skill_dir/scripts/worker.py" "$child" --environment "$env_id" --provider "$provider" \
+  --model "$model" --permission-mode "$permission"
 ```
 
-For manual verification check `bb thread show CHILD --json` against the recorded assignment. Compare `thread.id`, `thread.parentThreadId`, `environment.id`, `thread.providerId` and the model and reasoning level in `executionOptions`. Record effective settings even for provider defaults. Separately match the role and assignment against the tracker, verify the return path and check the physical checkout and candidate. A matching identity alone does not establish settlement or clearance. Recheck on resume and before accepting results. If an identity, required setting or candidate is wrong or unverifiable, withhold work and acceptance, reconcile the assignment and report a persistent blocker. Never use a second writer to bypass a queued or uncertain assignment.
+For setup and each result, add `--turn REQUEST ACCEPTED RESULT COMPLETED` with the four event sequence numbers from targeted pages of `bb thread log CHILD --json --after-seq SEQ --limit COUNT`. Match the request to the recorded assignment and submitted brief, and the final reply to its result receipt. Check the execution settings of `client/turn/requested`, its request ID against `turn/input/accepted`, then the same turn ID on the final agent message and successful completion. Record the effective permission mode, model and effort. Check provider evidence for any override. Next-turn defaults cannot verify past work. Use equivalent manual checks if needed. If identity, required settings, turn evidence or candidate are wrong or unverifiable, withhold work and acceptance, reconcile and report a persistent blocker.
 
-For a settled worker send the next bounded phase or targeted corrections via `bb thread tell CHILD --mode queue --message-file FILE --json`. A queued assignment is already submitted. After an uncertain response inspect `bb thread list --project PROJECT --parent-thread PARENT --include-hidden --include-archived --json` with pagination, relevant logs, queued messages and environment state before retrying. Wait for one owner to settle, including active tests, terminals and file changes. Confirm evidence with `bb thread output CHILD`, targeted `bb thread log CHILD --message SEQ` and actual artifacts. Never treat a notice as acceptance.
+### Send a phase or recheck
+
+After setup, send the settled worker only its bounded assignment, including the ID, relevant paths and checklist items. Queue subsequent phases, corrections and rechecks the same way. Check flags with `bb thread tell --help`.
+
+```sh
+bb thread tell "$child" --mode queue --message-file "$brief" --json \
+  --model "$model" --permission-mode "$permission"
+```
+
+A queued assignment is already submitted. After an uncertain response inspect `bb thread list --project PROJECT --include-hidden --include-archived --json` with pagination. Search for the assignment ID project-wide, including the expected environment and threads outside the expected parent. Cross-check the parent-filtered list, setup messages, queues, active tests, terminals and environment state before retrying. Never use a second writer to bypass a queued or uncertain assignment. Withhold the brief from a mislinked child. Reconcile its state and permissions before any replacement. Confirm evidence with `bb thread output CHILD`, targeted logs and actual artifacts. Never treat a notice as acceptance.
 
 ## Dedicated PR reviewer
 

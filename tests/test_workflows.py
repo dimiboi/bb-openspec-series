@@ -46,11 +46,13 @@ class WorkflowContracts(unittest.TestCase):
                           "least expensive suitable", "selector as advice")
         self.require_rule(workers, "queued child", "capacity blocker", "never raise limits")
         self.require_rule(workers, "dispatch intent", "native subagent", "may not delegate")
-        self.require_rule(workers, "read-only setup brief", "before releasing edits")
-        self.require_rule(workers, "thread.parentThreadId", "executionOptions", "withhold work",
-                          "queued or uncertain assignment")
+        self.require_rule(workers, "read-only setup brief", "every child", "include no task")
+        self.require_rule(workers, "enforced read-only", "isolation", "before dispatch",
+                          "permission mode", "every follow-up")
+        self.require_rule(workers, "request ID", "turn ID", "withhold work", "next-turn defaults")
+        self.require_rule(workers, "thread.parentThreadId", "executionOptions", "next turn")
         self.require_rule(workers, "uncertain response", "--include-hidden", "--include-archived",
-                          "before retrying")
+                          "before retrying", "outside the expected parent", "queued or uncertain assignment")
         self.require_rule(DELIVER / "references/delivery.md", "same writer", "pause writes",
                           "distinct read-only bb threads", "rechecks to the same reviewer")
         self.require_rule(DELIVER / "references/handoff.md", "sole publisher", "exclusive Git",
