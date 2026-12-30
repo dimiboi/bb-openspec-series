@@ -32,8 +32,17 @@ def inspect(url):
     live = watch.snapshot(url)
     if live["state"] != "open" or live["merged"] or live["auto"]:
         raise ValueError("Reconcile closed, merged or auto-merge state")
+    live["discussions"] = {}
+    for thread, resolved, _ in live["review"]["threads"]:
+        if not resolved:
+            closed, comments = discussion(live, thread)
+            if closed:
+                raise ValueError("Discussion changed during inspection")
+            live["discussions"][thread] = comments
     pr = check_pr(url, live)
-    if pr["draft"] != live["draft"] or pr.get("mergeable_state") != live["eligibility"]:
+    conflict = None if pr["mergeable"] is None else not pr["mergeable"]
+    if (pr["draft"] != live["draft"] or pr.get("mergeable_state") != live["eligibility"]
+            or conflict != live["conflict"]):
         raise ValueError("Draft state or merge eligibility changed")
     live["candidate"] = candidate(live)
     live["feedback"] = digest([live[k] for k in ("review", "reviews", "inline", "comments")])
@@ -111,8 +120,8 @@ def discussion(snapshot, thread):
         for comment in node["comments"]["nodes"]:
             comments.append([comment["databaseId"], comment["updatedAt"],
                              digest_body(comment["body"])])
-    if pages[-1]["comments"]["pageInfo"]["hasNextPage"] or len(comments) < 2:
-        raise ValueError("Incomplete discussion or missing reply")
+    if pages[-1]["comments"]["pageInfo"]["hasNextPage"] or not comments:
+        raise ValueError("Incomplete discussion")
     if not isinstance(pages[0]["isResolved"], bool):
         raise ValueError("Missing discussion state")
     return pages[0]["isResolved"], comments
@@ -130,8 +139,9 @@ def resolve(url, snapshot, thread, reply):
     check_pr(url, snapshot)
     resolved, before = discussion(snapshot, thread)
     known = {i: [updated, body] for i, updated, _, body in snapshot["inline"]}
-    if before[-1][0] != reply or any(known.get(row[0]) != row[1:] for row in before):
-        raise ValueError("New or edited feedback, or verified reply is no longer last")
+    if (len(before) < 2 or before[-1][0] != reply or before != snapshot["discussions"][thread]
+            or any(known.get(row[0]) != row[1:] for row in before)):
+        raise ValueError("Discussion changed or missing verified reply")
     if resolved:
         return "already resolved"
     try:

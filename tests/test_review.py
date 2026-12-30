@@ -18,7 +18,7 @@ class Review(unittest.TestCase):
     def setUp(self):
         self.pr = dict(html_url=URL, head=dict(sha=HEAD, ref="feature"),
                        base=dict(sha=BASE, ref="main"), title="Review", body=None,
-                       state="open", merged=False, auto_merge=None, draft=False, mergeable_state="clean")
+                       state="open", merged=False, auto_merge=None, draft=False, mergeable=True, mergeable_state="clean")
         self.live = dict(url=URL, head=HEAD, baseSha=BASE, branch="feature", base="main",
                          state="open", merged=False, auto=False, draft=False, conflict=False,
                          eligibility="clean", descriptionHash=watch.description_hash(self.pr),
@@ -29,7 +29,8 @@ class Review(unittest.TestCase):
             mocked.start()
             self.addCleanup(mocked.stop)
         self.live["review"]["threads"] = [["T", False, True]]
-        self.snapshot = review.inspect(URL)
+        with patch.object(review, "graphql", return_value=self.pages(False)):
+            self.snapshot = review.inspect(URL)
 
     def evidence(self):
         live = review.inspect(URL)
@@ -40,7 +41,8 @@ class Review(unittest.TestCase):
                     reviewWorkComplete=True, passedChecks=live["checks"],
                     addressedFeedback=live["feedback"])
 
-    def test_six_findings_two_reviewers(self):
+    @patch.object(review, "discussion", return_value=(False, []))
+    def test_six_findings_two_reviewers(self, discussion):
         threads = self.live["review"]["threads"] = [[str(i), False, True] for i in range(5)]
         record = self.evidence()
         record["verdicts"].pop("originator")
@@ -83,6 +85,25 @@ class Review(unittest.TestCase):
 
     def resolve(self):
         return review.resolve(URL, self.snapshot, "T", 2)
+
+    @patch.object(review, "graphql")
+    def test_deleted_intermediate_comment_prevents_resolution(self, gh):
+        pages = self.pages(False)
+        pages[0]["node"]["comments"]["nodes"].append(
+            dict(databaseId=3, body="clarification", updatedAt="now"))
+        self.live["inline"].append([3, "now", None, review.digest_body("clarification")])
+        gh.return_value = pages
+        self.snapshot = review.inspect(URL)
+        gh.return_value = self.pages(False)
+        with self.assertRaises(ValueError):
+            self.resolve()
+        self.assertTrue(all(c.args[0] == review.THREAD for c in gh.call_args_list))
+
+    def test_mergeable_changes_during_inspection(self):
+        self.live["review"]["threads"] = []
+        for mergeable in (None, False):
+            with patch.dict(self.pr, mergeable=mergeable), self.assertRaises(ValueError):
+                review.inspect(URL)
 
     @patch.object(review, "graphql")
     def test_timeout_after_resolution_and_duplicate(self, gh):
