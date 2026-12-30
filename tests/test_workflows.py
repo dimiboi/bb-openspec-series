@@ -93,6 +93,8 @@ class WorkflowContracts(unittest.TestCase):
                           "bypass protection or push to the base branch")
         self.require_rule(skill, "required human merge", "post-merge checks passed", "last change")
         handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "human merge", "clear verdict", "read-only independent review",
+                          "hold the successor or completion")
         self.require_rule(handoff, "base checks are pending", "merged SHA", "never rearm a closed PR")
         self.require_rule(handoff, "exact SHA", "re-read checks after arming", "manual checkpoint")
 

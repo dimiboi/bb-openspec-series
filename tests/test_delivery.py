@@ -1,4 +1,5 @@
 """Offline GitHub and bb boundaries of a delivery. Never contact either service."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -102,6 +103,12 @@ class Checks(unittest.TestCase):
 
         with patch.object(watch, "api", side_effect=responses([finding])):
             before = watch.snapshot(URL)
+        # A reviewer may read a temporary edit between identical snapshots.
+        reviewed = dict(pr, body="Temporary edit")
+        def digest(data):
+            return hashlib.sha256(json.dumps([data["title"], data["body"]]).encode()).hexdigest()
+        self.assertEqual(before["descriptionHash"], digest(pr))
+        self.assertNotEqual(before["descriptionHash"], digest(reviewed))
         self.assertNotIn("Private title", json.dumps(before))
         before["deadline"] = watch.time.time() + 100
         for comments, changes in (([finding], {}), ([finding, reply], {}),
