@@ -58,7 +58,7 @@ Planning never authorizes dispatch. The request the owner sends is the only gran
 
 > /openspec-deliver-series Deliver <series ID/revision, attached> through the final verified human merge. Use a fresh managed worktree per change and keep the coordinator as writer. I request only independent bb child reviewers with read-only checkout access for proposal review, implementation verification and final PR review, including rechecks. Use your judgment to choose the model and reasoning effort for each assignment on the current provider within my limits. Do not substitute native subagents or allow further delegation. Handle in-scope planning, revisions, implementation, checks, sync and archive, topic pushes and CI repairs.
 
-**Local only** replaces the execution and review paragraphs. Name the checkout and the agreed independent review path. If none is available, the request states the first unavoidable stop, normally proposal review, before any work starts.
+**Local only** replaces the execution and review paragraphs. Name the checkout and the agreed independent review path. If none is available, name the first unavoidable stop, normally proposal review, so the coordinator flags it before starting work.
 
 > /openspec-deliver-series Deliver <series ID/revision, attached> through the final verified human merge. Work locally in <authorized checkout>. Do not start child workers. Handle in-scope planning, revisions, implementation, checks, sync and archive, topic pushes and CI repairs. Use <agreed independent review path> for proposal review, implementation verification and final PR review. If it is unavailable, stop at <first unavoidable review stop>.
 >
@@ -66,6 +66,6 @@ Planning never authorizes dispatch. The request the owner sends is the only gran
 
 **Private review** replaces the review paragraph. Nobody posts reviews, replies or resolves discussions.
 
-> Keep review findings and responses private in bb. For each draft PR, use a dedicated independent bb reviewer thread and keep the same reviewer across rounds. Coordinate with any other verified originating bb reviewers, including separately started threads. Return repairs to the same reviewers until each clears the final revision. Fix issues without posting reviews or replies or resolving discussions.
+> Keep review findings and responses private in bb. For each draft PR, use a dedicated independent bb reviewer thread and keep the same reviewer across rounds. Coordinate with any other verified originating bb reviewers, including separately started threads. Return repairs to the same reviewers until each clears the final revision. Fix issues without posting reviews or replies or resolving discussions. Tell me about any open discussion only I can resolve.
 
 For local and private review together, use the local execution paragraph and replace “Once published … reserved.” with “Fix issues without posting reviews or replies or resolving discussions.” For a narrower endpoint, replace “through the final verified human merge” with the endpoint, drop status and monitoring sentences beyond it and say whether monitoring continues. A stop at human review ends at the invitation. A stop at merge eligibility includes any required human approvals. Preserve earlier restrictions on delegation, publication, replies, resolution, status and notifications.

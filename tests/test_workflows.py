@@ -183,7 +183,7 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(template, "Reviewers only", "replaces the execution paragraph",
                           "coordinator writes")
         self.require_rule(template, "Local only", "replaces the execution and review paragraphs",
-                          "first unavoidable stop", "before any work starts")
+                          "first unavoidable stop", "before starting work")
         skill = DELIVER / "SKILL.md"
         self.require_rule(skill, "reviewers only", "coordinator writes", "only the requested")
         self.require_rule(skill, "no delegation grant", "start no workers", "before starting work")
