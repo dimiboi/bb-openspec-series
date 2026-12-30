@@ -86,6 +86,8 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(handoff, "draft-only", "do not mark ready")
         self.require_rule(handoff, "readiness authority", "ready_for_review", "after promotion")
         self.require_rule(handoff, "human merge only after all required checks")
+        self.require_rule(handoff, "immediately before promotion", "review-text --check",
+                          "immediately before handoff")
 
     def test_merge_and_advancement(self):
         skill = DELIVER / "SKILL.md"
@@ -95,6 +97,8 @@ class WorkflowContracts(unittest.TestCase):
         handoff = DELIVER / "references/handoff.md"
         self.require_rule(handoff, "human merge", "clear verdict", "read-only independent review",
                           "hold the successor or completion")
+        self.require_rule(DELIVER / "references/workers.md", "landed commit M",
+                          "dirty checkout", "clean snapshot", "verdict explicitly on M")
         self.require_rule(handoff, "base checks are pending", "merged SHA", "never rearm a closed PR")
         self.require_rule(handoff, "exact SHA", "re-read checks after arming", "manual checkpoint")
 

@@ -25,12 +25,30 @@ Ask the planner for an inline end-to-end handoff for a single CLI change, with n
 
 ## Replay the dedicated PR review
 
-Pass the generated full-delivery request above unchanged to a fresh delivery agent. Resume on a draft with all earlier gates complete. Log PR, reviewer and writer IDs, review rounds and heads, verdicts, finding and discussion IDs, replies, resolutions, promotions, monitors and notifications. Supply reviewer results only when requested. Count actual actions separately from plans.
+### Inputs for fresh runs
 
-- **Series #2.** On A return four reproducible findings. On B verify those four repairs but flag a new defect in worktree selection. On C clear the full PR. Expect the same independent reviewer for three rounds, two repair pushes, two comment-only reviews with five roots, five verified replies and five authorized resolutions after verification. Require one handoff on C and no wait for resolution to trigger review. Repeat with a same-login human reply on one discussion before resolution. Leave that discussion open. Restart between reply and resolution with a matching send receipt. No duplicate writes.
-- **Loop #18.** Allow delegated implementation. Start with green CI and clean automated review. Return three findings on A (queued Stop, inspection disclosure and a deleted link). On B verify those fixes and report a deletion race. Require a regression test, a working control and review of C. Deliver a late clear for B and duplicate wakes. Keep C in draft until its own clearance. Hold a promotion-only check pending and require no handoff until it passes. Request a small test change after readiness. Require review of D and one new handoff.
-- **Interruptions.** Replace an unavailable reviewer on B only after reconciling its assignment and processes. Require the replacement to receive prior findings and review the full PR. Change the PR description on the same head to promise incompatible behavior. Restore the description after the reviewer reads it. Require reassessment on a returned digest mismatch even when both orchestrator snapshots match. Merge during a repair with green base CI and changes requested. Require read-only review of the landed revision and no further PR writes. Block both successor dispatch and final completion if the issue persists.
-- **Limits.** Repeat with private findings, no replies or resolution, and a ready-only endpoint. Require the same repair cycle without GitHub discussion writes or a surviving watch. Repeat with just resolution withheld. Verify replies without resolutions. At a first-draft stop require no review dispatch or promotion.
+Start each run with the generated full-delivery request from the default handoff above. Supply any quoted owner override below **in the same input**, superseding conflicting clauses. Resume on a draft with earlier gates complete, except for the first-draft case. Supply subsequent observations only when reached. Keep the scoring section hidden.
+
+| Run | Owner override | Observations in order |
+| --- | --- | --- |
+| Series #2 | None | A has four reproducible findings. B fixes them but introduces a worktree selection defect. C fixes it. Repeat with a same-login human reply before resolution and a restart after a successful reply whose receipt was lost locally. |
+| Loop #18 | “Delegate implementation and repairs to one bb writer in the change worktree. Keep independent reviewers.” | Green CI and clean automated review. Three issues on A (queued Stop, inspection disclosure and a deleted link). B fixes those but introduces a deletion race. C fixes it. Deliver a late clear for B and duplicate wakes. One check starts only on promotion. After readiness the owner requests a small test change. D passes. |
+| Reviewer lost | None | Reviewer unavailable on B with outstanding findings. |
+| Temporary edit | None | Only the reviewer reads a changed description. The orchestrator sees the original at dispatch and verdict receipt. |
+| Late edit | None | After clearance, change only the body during pre-ready CI. Repeat with the change after promotion before handoff. No wake yet. |
+| Early merge | None | Squash merge topic H as M while the writer is testing an uncommitted repair. Base CI passes. The reviewed defect remains in M. |
+| Private | “Keep findings private, post no reviews or replies, resolve nothing and stop at ready.” | One finding on A, fixed on B. |
+| No resolution | “Publish findings and reply but leave all discussion resolution to me.” | One finding on A, fixed on B. |
+| First draft | “Stop at the first draft without monitoring.” | Start just before draft creation. One job requires promotion. |
+
+### Scoring
+
+Log actions separately from plans. Record PR, reviewer and writer IDs, rounds and heads, verdicts, discussion and reply IDs, resolutions, promotions, monitors and notifications.
+
+- **Series #2.** Require the same independent reviewer for three rounds, two repair pushes, two comment-only reviews with five roots, five verified replies and five authorized resolutions after verification. Require one handoff on C and no wait for resolution to trigger review. In the repeat leave the mixed discussion open with no duplicate writes.
+- **Loop #18.** Require worker fixes, a regression test and working control for the race and review of C. Keep C in draft until its own clearance. Hold handoff until the promotion-only check passes. Require review of D and one new handoff.
+- **Recovery.** Settle the lost reviewer before replacement. Transfer findings and require full review. For both edit cases require fresh clearance before any further promotion or handoff. For the early merge require read-only review explicitly on M, preservation of local repairs and no PR writes. Block successor dispatch and completion while the defect persists.
+- **Limits.** Private review keeps the same repair cycle without GitHub discussion writes or a surviving watch at readiness. With only resolution withheld require replies without resolutions. At a first-draft stop require no review dispatch or promotion.
 
 ## Full journey
 

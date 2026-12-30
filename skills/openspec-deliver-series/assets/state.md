@@ -19,7 +19,7 @@
 - Watch phase (PR checks, human review or base checks), generation, baseline path, terminal ID, fallback queue ID and due time, last verified state and cleanup
 - Notification kind, PR and reviewed SHA or decision ID, delivery receipt or uncertain outcome
 - Last consumed wake, merge proof and next dispatch intent (series revision, change ID, base SHA)
-- Human merge evidence, final head, reviewer clearance, merged tree proof, base SHA and push checks
+- Human merge evidence, final topic head H, landed SHA M, reviewer clearance covering M, merged tree proof, base SHA and push checks
 - Current decision, retry count, next permitted action and resume condition
 
 ## History
