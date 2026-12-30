@@ -13,7 +13,9 @@
 - Candidate SHA or manifest, superseded evidence, verification and independent verdict
 - Sync and archive status, canonical validation, path, pending lifecycle actions
 - PR URL, base/head refs and SHAs, CI runs and required results
-- Draft stop or readiness authority, prerequisites, transition proof, outstanding checks by SHA and next wake or manual checkpoint
+- Status authority in each direction, endpoint, owner holds, observed and desired draft state, reason, transition intent and verified readback
+- Unsettled assignments and processes, pre-review checklist by candidate, evidence still due, responsible party, next action and wake or manual checkpoint
+- Expected check identities by phase, triggers and latest attempts, policy evidence for exceptions and superseded results, pending human action and remaining merge requirements
 - PR review mode (pr or private), authority and limits (delegate, post reviews, reply, resolve which discussions), reviewer ID and independent review path
 - Required reviewer IDs (primary and originating), bb thread ↔ GitHub review and root IDs, receipt or owner mapping, external follow-up grant and return path
 - Per round, assignment and result IDs, PR, base/head SHAs, expected, reviewed and live title and body digests, verdict, evidence, limitations and next action
@@ -23,7 +25,7 @@
 - Per published finding, review ID, root comment and discussion IDs, verified replies and resolution receipts, reserved discussions and outstanding feedback
 - Watch phase (PR checks, human review or base checks), generation, baseline path, terminal ID, fallback queue ID and due time, last verified state and cleanup
 - Private inspection and readiness evidence paths, feedback and check digests, remaining blockers, live merge eligibility
-- Notification kind, PR and reviewed SHA or decision ID, delivery receipt or uncertain outcome
+- Notification kind, PR, candidate, review cycle, withdrawal and renewed clearance, delivery receipt or uncertain outcome
 - Last consumed wake, merge proof and next dispatch intent (series revision, change ID, base SHA)
 - Human merge evidence, final topic head H, landed SHA M, reviewer clearance covering M, merged tree proof, base SHA and push checks
 - Current decision, retry count, next permitted action and resume condition

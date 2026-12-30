@@ -43,7 +43,8 @@ def ci_snapshot(root, sha, push_branch=None):
     if not re.fullmatch("[a-f0-9]{40}", sha):
         raise ValueError("Expected a full commit SHA")
     commit = f"{root}/commits/{sha}"
-    checks = api(commit + "/check-runs?per_page=100", pages=True, collection="check_runs")
+    # Use GitHub's latest attempts. Keep distinct workflow runs even on the same SHA.
+    checks = api(commit + "/check-runs?filter=latest&per_page=100", pages=True, collection="check_runs")
     query = dict(head_sha=sha, per_page=100)
     if push_branch is not None:
         query.update(event="push", branch=push_branch)
@@ -55,11 +56,16 @@ def ci_snapshot(root, sha, push_branch=None):
         for row in rows:
             if row["head_sha"] != sha:
                 raise ValueError("Unexpected CI revision")
-            outcome = row["conclusion"] if row["status"] == "completed" else "pending"
+            if row["status"] == "completed":
+                outcome = row["conclusion"] or "unknown"
+            elif row["status"] in ("queued", "in_progress", "pending", "requested", "waiting"):
+                outcome = "pending"
+            else:
+                outcome = "unknown"
             # Only a matching pending workflow can supply the later completion wake.
             covered = kind == "check" and (row.get("check_suite") or {}).get("id") in pending_suites
             results.append(["job" if covered else kind, row["id"],
-                            row.get("run_attempt", 1), outcome or "pending"])
+                            row.get("run_attempt", 1), outcome])
     # Commit statuses arrive newest first. Ignore superseded results for the same context.
     seen = set()
     for row in api(commit + "/statuses?per_page=100", pages=True):

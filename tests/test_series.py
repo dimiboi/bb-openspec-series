@@ -171,6 +171,21 @@ class Monitor(unittest.TestCase):
         watch.watch(self.path, "owner", "project")
 
     @patch.object(watch, "review_state", return_value={})
+    def test_status_changes_wake_even_on_the_same_revision(self, review_state):
+        # Re-read a ready PR as a draft (owner hold), and race the same watch
+        # against a merge, changed base, new head and same-head title edit.
+        pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"),
+                  base=dict(ref="trunk", sha="d"*40), state="open", merged=False,
+                  auto_merge=None, draft=False, mergeable=True, title="Example", body=None)
+        with patch.object(watch, "api", side_effect=[pr, [], [], [], [], [], []]):
+            baseline = watch.snapshot(self.url)
+        for delta in (dict(draft=True), dict(merged=True, state="closed"), dict(title="New"),
+                      dict(head=dict(pr["head"], sha="e"*40)), dict(base=dict(pr["base"], sha="f"*40))):
+            with self.subTest(delta=delta), patch.object(
+                    watch, "api", side_effect=[dict(pr, **delta), [], [], [], [], [], []]):
+                self.assertTrue(watch.changed(baseline))
+
+    @patch.object(watch, "review_state", return_value={})
     def test_snapshot(self, review):
         pr = dict(html_url=self.url, head=dict(sha=self.head, ref="feature"), base=dict(ref="trunk", sha="d"*40),
                   state="open", merged=False, draft=False, auto_merge=None, mergeable=True, title="Example", body=None)

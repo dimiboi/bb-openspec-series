@@ -40,7 +40,70 @@ class Review(unittest.TestCase):
                     verdicts={r: dict(receipt=r+"1", candidate=live["candidate"],
                                       round="R1", verdict="clear") for r in roster},
                     reviewWorkComplete=True, passedChecks=live["checks"],
+                    workersSettled=True, preReviewComplete=True, mergeRequirementsMet=True,
+                    expectedChecks=[], noChecksReason="No workflows in this fixture",
                     addressedFeedback=live["feedback"])
+
+    def test_matching_ci_digest_alone_never_proves_success(self):
+        self.live["review"]["threads"] = []
+        for draft in (True, False):
+            self.live["draft"] = self.pr["draft"] = draft
+            for kind in ("check", "run", "status"):
+                for outcome in ("pending", "failure", "cancelled", "unknown", "skipped", "neutral", "success"):
+                    with self.subTest(draft=draft, kind=kind, outcome=outcome):
+                        self.live["ci"] = [[kind, 1, 2, outcome]]
+                        record = dict(self.evidence(), expectedChecks=[[kind, 1, 2]])
+                        reasons = list(review.blockers(self.live, record, pre_ready=draft))
+                        self.assertEqual(bool(reasons), outcome != "success")
+
+    def test_expected_set_and_exceptions(self):
+        self.live["review"]["threads"] = []
+        record = self.evidence()
+        self.assertEqual(list(review.blockers(self.live, record)), [])
+        for change in (dict(expectedChecks=None), dict(noChecksReason="  "),
+                       dict(expectedChecks=[["run", 9, 1]])):
+            self.assertTrue(list(review.blockers(self.live, dict(record, **change))))
+        check = ["check", 7, 1]
+        run = ["run", 9, 2]
+        self.live["ci"] = [check + ["skipped"], run + ["success"]]
+        exception = dict(check=check, outcome="skipped", reason="No matching paths")
+        record = dict(self.evidence(), expectedChecks=[check, run], checkExceptions=[exception])
+        self.assertEqual(list(review.blockers(self.live, record)), [])
+        for change in (dict(expectedChecks=[check]), dict(expectedChecks=[check, ["run", 9, 1]]),
+                       dict(expectedChecks=[check, run, run]), dict(checkExceptions=[dict(exception, reason="")]),
+                       dict(checkExceptions=[dict(exception, outcome="neutral")])):
+            self.assertTrue(list(review.blockers(self.live, dict(record, **change))))
+        self.live["ci"][0][-1] = "failure"
+        record.update(passedChecks=review.inspect(URL)["checks"],
+                      checkExceptions=[dict(exception, outcome="failure")])
+        self.assertTrue(list(review.blockers(self.live, record)))
+
+    def test_human_invitation_and_merge_gates(self):
+        self.live["review"].update(threads=[], decision="REVIEW_REQUIRED")
+        self.live["eligibility"] = self.pr["mergeable_state"] = "blocked"
+        self.live["ci"] = [["run", 8, 1, "pending"]]
+        record = dict(self.evidence(), expectedChecks=[["run", 8, 1]], mergeRequirementsMet=False)
+        self.assertTrue(list(review.blockers(self.live, record, invite=True)))
+        record["checkExceptions"] = [dict(check=["run", 8, 1], outcome="pending",
+                                          promotionOnly=True, reason="Triggered only by ready_for_review")]
+        self.assertEqual(list(review.blockers(self.live, record, invite=True)), [])
+        self.assertTrue(list(review.blockers(self.live, record)))
+        self.live["draft"] = self.pr["draft"] = True
+        self.assertTrue(list(review.blockers(self.live, record, pre_ready=True)))
+        self.live["draft"] = self.pr["draft"] = False
+        self.live["review"]["decision"] = "CHANGES_REQUESTED"
+        record.update(addressedFeedback=review.inspect(URL)["feedback"])
+        self.assertTrue(list(review.blockers(self.live, record, invite=True)))
+
+    def test_deferred_human_acceptance_only_blocks_merge(self):
+        self.live["review"]["threads"] = []
+        record = dict(self.evidence(), mergeRequirementsMet=False)
+        self.assertTrue(list(review.blockers(self.live, record)))
+        self.assertEqual(list(review.blockers(self.live, record, invite=True)), [])
+        self.live["draft"] = self.pr["draft"] = True
+        self.assertEqual(list(review.blockers(self.live, record, pre_ready=True)), [])
+        record["preReviewComplete"] = False
+        self.assertTrue(list(review.blockers(self.live, record, pre_ready=True)))
 
     def test_published_clearance_for_each_reviewer(self):
         self.live["review"]["threads"] = []

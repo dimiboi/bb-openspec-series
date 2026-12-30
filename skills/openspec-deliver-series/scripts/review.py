@@ -54,7 +54,7 @@ def publication_blockers(live, evidence, required):
     mode = evidence.get("reviewMode")
     if mode == "private":
         reason = evidence.get("privateReason")
-        if not isinstance(reason, str) or not reason.strip():
+        if not has_reason(reason):
             yield "Missing authority for private review"
         return
     if mode != "pr":
@@ -77,21 +77,66 @@ def publication_blockers(live, evidence, required):
             used.add(review_id)
 
 
-def blockers(live, evidence, *, pre_ready=False):
-    """The coordinator supplies verified results, policy and CI assessments."""
-    if pre_ready:
-        if live["draft"] is not True:
-            yield "Expected a draft"
-        if live["conflict"] is not False:
-            yield "Conflicting or unknown mergeability"
-    else:
-        if live["draft"] is not False:
-            yield "Draft"
-        if live["eligibility"] != "clean" or live["conflict"] is not False:
+def check_key(fields):
+    kind, identifier, attempt = fields
+    if (kind not in ("check", "job", "run", "status")
+            or any(type(n) is not int or n < 1 for n in (identifier, attempt))):
+        raise ValueError("Invalid CI identity")
+    return kind, identifier, attempt
+
+
+def has_reason(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def ci_blockers(rows, evidence, *, invite):
+    """Match the coordinator's policy inventory to actual attempts and outcomes."""
+    expected = evidence.get("expectedChecks")
+    if not isinstance(expected, list):
+        yield "Missing expected checks"
+        return
+    if not expected and not has_reason(evidence.get("noChecksReason")):
+        yield "Unverified empty check set"
+
+    actual = {check_key(row[:3]): row[3] for row in rows}
+    if (len(actual) != len(rows) or len(expected) != len(rows)
+            or set(map(check_key, expected)) != actual.keys()):
+        yield "Missing, duplicate or unexpected CI attempt"
+        return
+
+    exceptions = set()
+    for entry in evidence.get("checkExceptions", []):
+        key = check_key(entry["check"])
+        outcome = entry["outcome"]
+        allowed = outcome in ("skipped", "neutral") or (
+            invite and outcome == "pending" and entry.get("promotionOnly") is True)
+        if (not allowed or key in exceptions or actual.get(key) != outcome
+                or not has_reason(entry.get("reason"))):
+            yield "Invalid or stale CI exception"
+            return
+        exceptions.add(key)
+    for key, outcome in actual.items():
+        if outcome != "success" and key not in exceptions:
+            yield f"CI {key} has outcome {outcome}"
+
+
+def blockers(live, evidence, *, pre_ready=False, invite=False):
+    """Verify a draft, a human review invitation, or the stricter merge handoff."""
+    if pre_ready and invite:
+        raise ValueError("Choose one readiness check")
+    merge = not (pre_ready or invite)
+    if live["draft"] is not pre_ready:
+        yield "Expected a draft" if pre_ready else "Draft"
+    if live["conflict"] is not False:
+        yield "Conflicting or unknown mergeability"
+    if merge:
+        if live["eligibility"] != "clean":
             yield "Merge eligibility: " + str(live["eligibility"])
+        if evidence.get("mergeRequirementsMet") is not True:
+            yield "Pending merge requirements"
     # Promotion can be what requests a required human review.
     decision = live["review"]["decision"]
-    if decision not in (None, "APPROVED") and not (pre_ready and decision == "REVIEW_REQUIRED"):
+    if decision not in (None, "APPROVED") and (merge or decision != "REVIEW_REQUIRED"):
         yield "Review decision: " + str(decision)
     for thread, resolved, _ in live["review"]["threads"]:
         if resolved is not True:
@@ -113,6 +158,11 @@ def blockers(live, evidence, *, pre_ready=False):
         yield "Feedback changed or unaddressed"
     if evidence.get("passedChecks") != live["checks"]:
         yield "CI changed or unverified"
+    yield from ci_blockers(live["ci"], evidence, invite=invite)
+    if evidence.get("workersSettled") is not True:
+        yield "Unsettled assignments or processes"
+    if evidence.get("preReviewComplete") is not True:
+        yield "Incomplete pre-review checklist"
     if evidence.get("reviewWorkComplete") is not True:
         yield "Pending review work"
 
@@ -195,11 +245,11 @@ def resolve(url, snapshot, thread, reply):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("inspect", "pre-ready", "ready", "resolve"):
+    for name in ("inspect", "pre-ready", "invite", "ready", "resolve"):
         cmd = commands.add_parser(name)
         cmd.add_argument("url")
         if name != "inspect":
-            cmd.add_argument("file", type=Path, help="Private evidence for pre-ready or ready, prior inspection for resolve")
+            cmd.add_argument("file", type=Path, help="Private evidence for pre-ready, invite or ready, prior inspection for resolve")
         if name == "resolve":
             cmd.add_argument("--thread", required=True)
             cmd.add_argument("--reply", type=int, required=True)
@@ -211,10 +261,12 @@ def main():
     if args.action == "resolve":
         print(resolve(args.url, record, args.thread, args.reply))
         return
-    reasons = list(blockers(inspect(args.url), record, pre_ready=args.action == "pre-ready"))
+    reasons = list(blockers(inspect(args.url), record, pre_ready=args.action == "pre-ready",
+                            invite=args.action == "invite"))
     if reasons:
         sys.exit("\n".join(reasons))
-    print("Pre-ready checks passed" if args.action == "pre-ready" else "Merge-ready checks passed")
+    label = {"pre-ready": "Pre-ready", "invite": "Review invitation", "ready": "Merge-ready"}
+    print(label[args.action] + " checks passed")
 
 
 if __name__ == "__main__":

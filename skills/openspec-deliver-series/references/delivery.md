@@ -19,7 +19,7 @@ Use this assignment order for a delegated change. Access refers to the checkout.
 | Repair PR | Writer | Write |
 | Recheck PR | PR reviewer | Read |
 
-The parent publishes before draft review and after each repair. Follow the [review procedure](handoff.md) for additional originating reviewers and clearance. The following lifecycle instructions apply to the authorized writer. The parent checks returned evidence and resolves conflicts without routinely repeating the work or skipping independent checks.
+The parent publishes before draft review and after each repair. Apply the [PR status table](handoff.md) before assigning new work on a published PR and after each result. Keep missing verification, sync and archive due before review in draft. A deferral alone does not move a prerequisite to human acceptance. Follow the [review procedure](handoff.md) for additional originating reviewers and clearance. The following lifecycle instructions apply to the authorized writer. The parent checks returned evidence and resolves conflicts without routinely repeating the work or skipping independent checks.
 
 ## Native inputs and lifecycle
 

@@ -172,6 +172,26 @@ class WorkflowContracts(unittest.TestCase):
         self.require_rule(handoff, "immediately before promotion", "review-text --check",
                           "immediately before handoff")
 
+    def test_review_invitation_precedes_merge(self):
+        def launch(path):
+            return path.read_text().split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0].strip()
+
+        prompt = launch(PLAN / "assets/series.md")
+        self.assertEqual(prompt.replace("<series ID/revision, attached>", "the agreed plan"),
+                         launch(SKILLS.parent / "README.md"))
+        for phrase in ("keep it in draft while agents work", "invite me to review immediately",
+                       "Return it to draft before renewed work", "merge eligibility separately"):
+            self.assertIn(phrase, prompt)
+        self.require_rule(PLAN / "SKILL.md", "deferring", "human acceptance", "promotion-only")
+        self.require_rule(DELIVER / "SKILL.md", "mark ready", "invite the owner", "stop here")
+        handoff = DELIVER / "references/handoff.md"
+        self.require_rule(handoff, "reopened discussion", "return to draft", "dispatching repairs")
+        self.require_rule(handoff, "read back", "timeout", "never override an owner hold")
+        self.require_rule(handoff, "preReviewComplete", "workersSettled", "mergeRequirementsMet")
+        self.require_rule(handoff, "expectedChecks", "missing checks", "noChecksReason")
+        self.require_rule(handoff, "promotionOnly", "invite", "no exception permits a failure")
+        self.require_rule(DELIVER / "assets/state.md", "status authority", "owner holds", "readback")
+
     def test_merge_and_advancement(self):
         skill = DELIVER / "SKILL.md"
         self.require_rule(skill, "Never approve, merge, enable auto-merge",
@@ -203,7 +223,8 @@ class WorkflowContracts(unittest.TestCase):
     def test_review_loop_and_recovery(self):
         handoff = DELIVER / "references/handoff.md"
         self.require_rule(handoff, "failed jobs", "after readiness", "before each push")
-        self.require_rule(handoff, "before announcing readiness", "once per ready head")
+        self.require_rule(handoff, "before announcing readiness", "after arming", "invitation check")
+        self.require_rule(handoff, "review cycle", "kind", "same SHA", "duplicate events")
         self.require_rule(handoff, "every nonterminal wake", "fresh generation")
         self.require_rule(handoff, "failed base CI", "duplicate wakes", "completion once")
         self.require_rule(DELIVER / "SKILL.md", "ready for re-review", "message receipt")
