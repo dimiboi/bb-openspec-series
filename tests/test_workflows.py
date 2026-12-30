@@ -25,17 +25,51 @@ class WorkflowContracts(unittest.TestCase):
 
     def test_handoff_has_independent_review_path(self):
         template = PLAN / "assets/series.md"
-        self.require_rule(template, "no execution mode specified", "default review request")
-        self.require_rule(template, "Default", "bounded read-only bb child reviewers",
-                          "independent plan review", "final review")
-        self.require_rule(template, "Local only", "first unavoidable stop")
-        self.require_rule(DELIVER / "SKILL.md", "reviewers only", "coordinator writes",
-                          "before starting work")
+        self.require_rule(template, "no execution mode specified", "default request",
+                          "replace the entire execution clause")
+        self.require_rule(template, "Reviewers only", "coordinator as writer",
+                          "independent read-only bb child reviewers")
+        self.require_rule(template, "Local only", "first unavoidable stop",
+                          "remove all later bb reviewer dispatch")
+        skill = DELIVER / "SKILL.md"
+        self.require_rule(skill, "reviewers only", "coordinator writes", "only the requested")
+        self.require_rule(skill, "no delegation grant", "start no workers", "before starting work")
+        self.require_rule(skill, "bare delivery request", "no delegation rights")
+
+    def test_assignment_ownership_and_recovery(self):
+        skill = DELIVER / "SKILL.md"
+        self.require_rule(skill, "bb child workers requested", "one reusable bb writer",
+                          "never substitute native subagents", "publication")
+        self.require_rule(skill, "mode change", "settle", "preserve", "unassigned")
+        workers = DELIVER / "references/workers.md"
+        self.require_rule(workers, "orchestrator chooses", "explicit pins", "budget",
+                          "least expensive suitable", "selector as advice")
+        self.require_rule(workers, "queued child", "capacity blocker", "never raise limits")
+        self.require_rule(workers, "dispatch intent", "native subagent", "may not delegate")
+        self.require_rule(workers, "read-only setup brief", "before releasing edits")
+        self.require_rule(workers, "thread.parentThreadId", "executionOptions", "withhold work",
+                          "queued or uncertain assignment")
+        self.require_rule(workers, "uncertain response", "--include-hidden", "--include-archived",
+                          "before retrying")
+        self.require_rule(DELIVER / "references/delivery.md", "same writer", "pause writes",
+                          "distinct read-only bb threads", "rechecks to the same reviewer")
+        self.require_rule(DELIVER / "references/handoff.md", "sole publisher", "exclusive Git",
+                          "same writer before any repair")
+        self.require_rule(DELIVER / "assets/state.md", "execution mode", "parent and child IDs",
+                          "model selection reason", "result receipt", "settlement")
 
     def test_default_review_permissions_in_launch_block(self):
         # The owner sends just the launch block. Surrounding guidance grants nothing.
         template = (PLAN / "assets/series.md").read_text()
         launch = template.split("> /openspec-deliver-series ", 1)[1].split("\n\n", 1)[0]
+        for phrase in ("Act as the orchestrator", "I request bb child threads",
+                       "current provider", "one reusable writer per change",
+                       "separate read-only reviewers for proposal review, implementation verification",
+                       "model and reasoning effort", "Return repairs to the writer",
+                       "publication and monitoring with the parent",
+                       "Do not substitute native subagents or allow further delegation"):
+            self.assertIn(phrase, launch)
+        self.assertNotIn("<Selected execution clause>", launch)
         self.assertIn("dedicated independent bb reviewer thread", launch)
         self.assertIn("same reviewer", launch)
         self.assertIn("originating bb reviewers", launch)

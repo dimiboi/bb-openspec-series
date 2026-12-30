@@ -63,6 +63,20 @@ class Models(unittest.TestCase):
         self.assertEqual(roles.recommend(self.pool, "technical")["reasoningLevel"], "high")
         self.assertEqual(roles.recommend(self.pool, "escalation")["model"], "big")
 
+    def test_catalog_advice_follows_provider_and_capabilities(self):
+        for provider in ("codex", "claude"):
+            with self.subTest(provider=provider):
+                info = {"thread": {"providerId": provider}}
+                catalog = [dict(m, id=provider + "-" + m["id"]) for m in self.pool]
+                catalog.append({"id": "chat", "description": "Fast for quick answers"})
+                with patch.object(roles, "bb", side_effect=[
+                        info, [{"id": provider, "available": True}], catalog, {"globalLimit": 2}]):
+                    result = roles.discover("target")
+                self.assertEqual(result["provider"], provider)
+                self.assertEqual(result["roles"]["technical"]["model"], provider + "-dev")
+                self.assertEqual(result["roles"]["escalation"]["model"], provider + "-big")
+                self.assertEqual(result["pricing"], "unknown")
+
     def test_sparse(self):
         self.assertIn("decision", roles.recommend([{"id": "a"}], "routine"))
         self.assertEqual(roles.recommend([{"id": "b", "isDefault": True}], "technical")["model"], "b")

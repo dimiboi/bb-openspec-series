@@ -7,7 +7,9 @@
 - Current stop condition and recorded owner decisions with their scope
 - Required checklist IDs with evidence links, separate follow-ups
 - Base SHA and checks, environment ID/path, topic, writer, outstanding processes
-- Role → provider/model/effort, child ID, assignment, last outcome, settlement
+- Execution mode and source of delegation authority, current checkout owner and handoff status
+- Per role, dispatch intent, parent and child IDs, environment, assignment scope, candidate, allowed actions
+- Model selection reason, requested and verified provider/model/effort, result receipt, evidence, open processes and settlement
 - Candidate SHA or manifest, superseded evidence, verification and independent verdict
 - Sync and archive status, canonical validation, path, pending lifecycle actions
 - PR URL, base/head refs and SHAs, CI runs and required results

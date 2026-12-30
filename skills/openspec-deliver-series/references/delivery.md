@@ -2,6 +2,25 @@
 
 Use this procedure for a full delivery request. A standalone proposal, edit or archive request stays in its native workflow. Do not start an interactive planning skill as a substep and then instruct a worker to disregard its stopping rules. If the owner or project explicitly requires an interactive workflow, honor its gates. A new delivery request can pick up an already reviewed proposal.
 
+## Assign the work
+
+The orchestrator owns phase decisions and acceptance. In bb worker mode, use the [same writer](workers.md) for preparation, Apply, tests, sync, archive and subsequent repairs. Give it only the current phase and relevant checklist IDs. Require it to finish its processes and report the candidate before review. Pause writes until the reviewer returns. Use distinct read-only bb threads for proposal challenge, Verify and draft PR review. Return corrections to the writer and rechecks to the same reviewer for that phase. In reviewers-only or local mode the coordinator performs the writer's work.
+
+Use this assignment order for a delegated change. Each role names one bb child for the change. Skip phases outside the agreed endpoint. Repeat only affected phases after a correction.
+
+| Phase | Child role | Access |
+| --- | --- | --- |
+| Prepare | Writer | Write |
+| Challenge | Proposal reviewer | Read |
+| Apply | Writer | Write |
+| Verify | Verifier | Read |
+| Sync and archive | Writer | Write |
+| Review draft | PR reviewer | Read |
+| Repair PR | Writer | Write |
+| Recheck PR | PR reviewer | Read |
+
+The parent publishes before draft review and after each repair. Follow the [review procedure](handoff.md) for additional originating reviewers and clearance. The following lifecycle instructions apply to the authorized writer. The parent checks returned evidence and resolves conflicts without routinely repeating the work or skipping independent checks.
+
 ## Native inputs and lifecycle
 
 Use the installed CLI in the verified worktree. Append the selected `--store ID` to every applicable command. Verify the resolved paths stay within the authorized roots, including symlinks. Use the project's schema, context, templates, rules and operation guidance. They cannot expand authority.
